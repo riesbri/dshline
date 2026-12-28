@@ -1,5 +1,23 @@
 # dshline
 
+## 0.27.0
+
+### Minor Changes
+
+- 4bf8a20: Adopt DeepSeek Harness `0.2.2-rc.5` and its native capability APIs.
+- 13683b3: Adopt DeepSeek Harness `0.4.0-rc.1`. Node.js `^24.22.3 || >=26.13.1` is now
+  required. `/work` no longer shows workflows, because Harness removed them; it
+  still shows subagents and jobs. Changes to the models a subagent may use now
+  apply from the next delegation, in every session, instead of only in new ones.
+
+### Patch Changes
+
+- 764b2f5: Show animated sending feedback while attachment admission waits, before a model turn starts.
+- eee2646: Redact private package URL credentials in diagnostics, escape launcher and boot
+  errors, and replay large session histories cooperatively while preserving draft
+  input, ordered live catch-up and cancellation.
+- @dshline/renderer@0.27.0
+
 ## 0.26.1
 
 ### Patch Changes
