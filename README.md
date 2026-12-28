@@ -1,7 +1,3 @@
-<p align="center">
-  <img src=".github/assets/dshline-hero.png" alt="" />
-</p>
-
 # dshline
 
 English | [中文](README.zh.md)
@@ -13,6 +9,8 @@ An agent in your terminal — not instead of it. Finished output stays in your t
 dshline runs in-process as a direct consumer of Harness capabilities rather than creating a parallel agent runtime or state layer.
 
 **Website:** [dshline.xyz](https://dshline.xyz)
+
+**Prefer a standalone app?** [dshrs](https://github.com/riesbri/dshrs) is my newer terminal UI for DeepSeek Harness, written in Rust, for macOS (Apple silicon) and Linux.
 
 [![npm](https://img.shields.io/npm/v/%40dshline%2Fdshline?color=ff6b35&labelColor=black&style=flat-square)](https://www.npmjs.com/package/@dshline/dshline)
 [![CI](https://img.shields.io/github/actions/workflow/status/riesbri/dshline/ci.yml?branch=main&color=369eff&labelColor=black&logo=github&style=flat-square&label=ci)](https://github.com/riesbri/dshline/actions/workflows/ci.yml)
@@ -48,7 +46,7 @@ Harness plugins publish capabilities; dshline presents supported capabilities na
 Harness owns capabilities, state, runtime, persistence, and policy. dshline owns terminal presentation.
 
 <p align="center">
-  <img src=".github/assets/dshline-architecture.svg" alt="Capability flow from DeepSeek Harness plugins through standard capability surfaces and dshline adapters to a native terminal UI with real scrollback." />
+  <img src=".github/assets/dshline-architecture.svg" alt="Top-to-bottom diagram: Harness plugins, standard ctx capabilities, dshline adapters, TuiSlots / Screen, and the native terminal. Subagents and jobs share the Work adapter; finished output goes to real scrollback and only a bounded live region redraws." />
 </p>
 
 ### Generic capability integration

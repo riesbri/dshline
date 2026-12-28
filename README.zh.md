@@ -1,7 +1,3 @@
-<p align="center">
-  <img src=".github/assets/dshline-hero.png" alt="" />
-</p>
-
 # dshline
 
 [English](README.md) | 中文
@@ -13,6 +9,8 @@ agent（智能体）在你的终端里，而不是取代你的终端。完成后
 dshline 在 Harness 进程内运行，是 Harness 能力的直接消费方，而不是另建一套 agent 运行时或状态层。
 
 **网站：**[dshline.xyz](https://dshline.xyz)
+
+**更想要独立应用？**[dshrs](https://github.com/riesbri/dshrs) 是我用 Rust 编写的较新的 DeepSeek Harness 终端 UI，支持 macOS（Apple 芯片）和 Linux。
 
 [![npm](https://img.shields.io/npm/v/%40dshline%2Fdshline?color=ff6b35&labelColor=black&style=flat-square)](https://www.npmjs.com/package/@dshline/dshline)
 [![CI](https://img.shields.io/github/actions/workflow/status/riesbri/dshline/ci.yml?branch=main&color=369eff&labelColor=black&logo=github&style=flat-square&label=ci)](https://github.com/riesbri/dshline/actions/workflows/ci.yml)
@@ -48,7 +46,7 @@ Harness 插件发布能力；dshline 在终端中以原生方式呈现受支持�
 Harness 拥有能力、状态、运行时、持久化与策略；dshline 只负责终端呈现。
 
 <p align="center">
-  <img src=".github/assets/dshline-architecture.svg" alt="能力从 DeepSeek Harness 插件出发，经标准能力接口与 dshline 适配器，流入具备真实滚动缓冲区的原生终端 UI。" />
+  <img src=".github/assets/dshline-architecture.svg" alt="自上而下的架构图：Harness 插件、标准 ctx 能力、dshline 适配器、TuiSlots / Screen 与原生终端。子智能体与作业共用 Work 适配器；完成后的输出进入真实滚动缓冲区，只有有界的活动区域会重绘。" />
 </p>
 
 ### 通用能力集成

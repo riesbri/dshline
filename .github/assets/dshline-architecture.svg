@@ -1,221 +1,126 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1024" viewBox="0 0 1536 1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1132" viewBox="0 0 1440 1132" role="img" aria-labelledby="title desc">
+<title id="title">dshline architecture: from plugin to terminal</title>
+<desc id="desc">Top to bottom: Harness plugins, standard ctx capabilities, dshline adapters, TuiSlots and Screen, native terminal. Subagents and jobs share the Work adapter. Every view is drawn through TuiSlots and Screen: finished output goes to real scrollback and only a bounded live region redraws.</desc>
 <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#070b0f"/>
-    <stop offset=".55" stop-color="#091015"/>
-    <stop offset="1" stop-color="#05080b"/>
-  </linearGradient>
-  <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#0d141a"/>
-    <stop offset="1" stop-color="#080d12"/>
-  </linearGradient>
-  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-    <circle cx="2" cy="2" r="1" fill="#17313a" opacity=".55"/>
-  </pattern>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a1a"/><stop offset="1" stop-color="#040d18"/></linearGradient>
+  <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="1140" cy="98" r="420"><stop offset="0" stop-color="#4fb9b5"/><stop offset=".3" stop-color="#23727f"/><stop offset=".65" stop-color="#0d3048"/><stop offset="1" stop-color="#050d1d"/></radialGradient>
+  <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f929b"/><stop offset="1" stop-color="#175566"/></linearGradient>
+  <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15506a"/><stop offset="1" stop-color="#0a2539"/></linearGradient>
+  <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="690" y1="0" x2="960" y2="0"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  <mask id="reveal" maskUnits="userSpaceOnUse" x="690" y="0" width="750" height="230"><rect x="690" width="750" height="230" fill="url(#fade)"/></mask>
 </defs>
+<style>
+  .m { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 23px; fill: #eefef0 }
+  .t { fill: #4be3d0 } .d { fill: #8b9bab } .y { fill: #ffd27d } .b { font-weight: 700 }
+</style>
+<rect width="1440" height="1132" fill="url(#bg)"/>
 
-<!-- background -->
-<rect width="1536" height="1024" fill="url(#bg)"/>
-
-<!-- Main ecosystem -->
-<rect x="18" y="18" width="1244" height="162" rx="10" fill="none" stroke="#37434a" stroke-width="2"/>
-<text x="640" y="58" fill="#f4f7f8" font-family="monospace" font-size="26" font-weight="700" text-anchor="middle">DeepSeek Harness plugin ecosystem</text>
-
-<!-- plugin cards -->
-<g font-family="monospace" font-size="15" font-weight="600" text-anchor="start">
-  <g>
-    <rect x="48" y="77" width="220" height="72" rx="9" fill="#0b1116" stroke="#303b43" stroke-width="2"/>
-    <circle cx="72" cy="103" r="7" fill="#28d8d2"/>
-    <text x="93" y="111" fill="#f4f7f8">Subagent provider</text>
-  </g>
-  <g>
-    <rect x="292" y="77" width="200" height="72" rx="9" fill="#0b1116" stroke="#303b43" stroke-width="2"/>
-    <circle cx="316" cy="103" r="7" fill="#59d68b"/>
-    <text x="337" y="111" fill="#f4f7f8">Background jobs</text>
-  </g>
-  <g>
-    <rect x="516" y="77" width="165" height="72" rx="9" fill="#0b1116" stroke="#303b43" stroke-width="2"/>
-    <circle cx="540" cy="103" r="7" fill="#f5bd4f"/>
-    <text x="561" y="111" fill="#f4f7f8">Todo plugin</text>
-  </g>
-  <g>
-    <rect x="705" y="77" width="120" height="72" rx="9" fill="#0b1116" stroke="#303b43" stroke-width="2"/>
-    <circle cx="729" cy="103" r="7" fill="#8da6ff"/>
-    <text x="750" y="111" fill="#f4f7f8">Tools</text>
-  </g>
-  <g>
-    <rect x="849" y="77" width="140" height="72" rx="9" fill="#0b1116" stroke="#303b43" stroke-width="2"/>
-    <circle cx="873" cy="103" r="7" fill="#28d8d2"/>
-    <text x="894" y="111" fill="#f4f7f8">Commands</text>
-  </g>
-  <g>
-    <rect x="1013" y="77" width="175" height="72" rx="9" fill="#0b1116" stroke="#303b43" stroke-width="2"/>
-    <circle cx="1037" cy="103" r="7" fill="#9b91ff"/>
-    <text x="1058" y="111" fill="#f4f7f8">LLM provider</text>
-  </g>
+<!-- night scenery, as in the demo -->
+<g mask="url(#reveal)">
+<rect x="690" width="750" height="230" fill="url(#sky)"/>
+<circle cx="952" cy="55" r="1" fill="#dffcf2" opacity="0.5"/>
+<circle cx="917" cy="13" r="0.8" fill="#dffcf2" opacity="0.5"/>
+<circle cx="973" cy="72" r="0.8" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1377" cy="11" r="1" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1226" cy="81" r="0.8" fill="#dffcf2" opacity="0.7"/>
+<circle cx="811" cy="70" r="0.8" fill="#dffcf2" opacity="0.5"/>
+<circle cx="993" cy="74" r="1" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1398" cy="41" r="0.8" fill="#dffcf2" opacity="0.5"/>
+<circle cx="830" cy="15" r="1" fill="#dffcf2" opacity="0.5"/>
+<circle cx="1427" cy="19" r="1" fill="#dffcf2" opacity="0.9"/>
+<circle cx="1249" cy="34" r="1.4" fill="#dffcf2" opacity="0.5"/>
+<circle cx="1341" cy="16" r="1.4" fill="#dffcf2" opacity="0.5"/>
+<circle cx="871" cy="82" r="1" fill="#dffcf2" opacity="0.9"/>
+<circle cx="1318" cy="64" r="1" fill="#dffcf2" opacity="0.9"/>
+<circle cx="858" cy="28" r="1.4" fill="#dffcf2" opacity="0.5"/>
+<circle cx="1264" cy="48" r="1.4" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1379" cy="71" r="1.4" fill="#dffcf2" opacity="0.9"/>
+<circle cx="922" cy="47" r="0.8" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1261" cy="44" r="1.4" fill="#dffcf2" opacity="0.9"/>
+<circle cx="793" cy="72" r="1.4" fill="#dffcf2" opacity="0.9"/>
+<circle cx="945" cy="52" r="0.8" fill="#dffcf2" opacity="0.5"/>
+<circle cx="1022" cy="51" r="0.8" fill="#dffcf2" opacity="0.7"/>
+<circle cx="754" cy="62" r="1" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1025" cy="61" r="0.8" fill="#dffcf2" opacity="0.9"/>
+<circle cx="890" cy="11" r="0.8" fill="#dffcf2" opacity="0.5"/>
+<circle cx="1027" cy="22" r="0.8" fill="#dffcf2" opacity="0.7"/>
+<circle cx="1302" cy="63" r="0.8" fill="#dffcf2" opacity="0.5"/>
+<circle cx="1322" cy="16" r="1" fill="#dffcf2" opacity="0.9"/>
+<path d="M767 39L768.3 43.7L773 45L768.3 46.3L767 51L765.7 46.3L761 45L765.7 43.7Z" fill="#dffcf2"/>
+<path d="M971 14L972.3 18.7L977 20L972.3 21.3L971 26L969.7 21.3L965 20L969.7 18.7Z" fill="#dffcf2"/>
+<path d="M1037 59L1038.3 63.7L1043 65L1038.3 66.3L1037 71L1035.7 66.3L1031 65L1035.7 63.7Z" fill="#dffcf2"/>
+<path d="M1240 28L1241.3 32.7L1246 34L1241.3 35.3L1240 40L1238.7 35.3L1234 34L1238.7 32.7Z" fill="#dffcf2"/>
+<path d="M1372 11L1373.3 15.7L1378 17L1373.3 18.3L1372 23L1370.7 18.3L1366 17L1370.7 15.7Z" fill="#dffcf2"/>
+<circle cx="1140" cy="98" r="66" fill="#bff5e2" opacity=".16"/><circle cx="1140" cy="98" r="57" fill="#eefef0"/>
+<path d="M940 74L1068 71L990 78ZM1160 55L1290 52L1215 60ZM1082 95L1150 93L1128 99ZM1150 112L1216 109L1188 116Z" fill="#6ed8cc" opacity=".75"/>
+<path d="M690 150L790 112L850 124L963 76L1030 112L1140 146L1212 108L1286 66L1350 98L1440 60V230H690Z" fill="url(#far)"/>
+<path d="M963 76L1008 100L984 97L968 106L952 93L930 90ZM1286 66L1328 87L1302 85L1284 97L1270 84L1250 87Z" fill="#c9f7e6"/>
+<path d="M690 120L760 92L830 118L920 118L1010 154L1095 170L1200 146L1300 104L1390 58L1440 72V230H690Z" fill="url(#near)"/>
+<path fill="#071c2e" d="M700 163L701.9 167.8L700.9 166.8L702.7 172.5L701.4 171.5L703.6 177.2L701.8 176.2L704.4 182.0L695.6 182.0L698.2 176.2L696.4 177.2L698.6 171.5L697.3 172.5L699.1 166.8L698.1 167.8ZM709 165L710.8 169.2L709.9 168.2L711.5 173.5L710.3 172.5L712.3 177.8L710.6 176.8L713.1 182.0L704.9 182.0L707.4 176.8L705.7 177.8L707.7 172.5L706.5 173.5L708.1 168.2L707.2 169.2ZM718 164L719.8 168.5L718.9 167.5L720.6 173.0L719.3 172.0L721.4 177.5L719.7 176.5L722.2 182.0L713.8 182.0L716.3 176.5L714.6 177.5L716.7 172.0L715.4 173.0L717.1 167.5L716.2 168.5ZM727 145L729.7 154.2L728.3 153.2L731.3 163.5L729.2 162.5L733.0 172.8L730.0 171.8L734.7 182.0L719.3 182.0L724.0 171.8L721.0 172.8L724.8 162.5L722.7 163.5L725.7 153.2L724.3 154.2ZM736 163L737.9 167.8L736.9 166.8L738.7 172.5L737.4 171.5L739.6 177.2L737.8 176.2L740.4 182.0L731.6 182.0L734.2 176.2L732.4 177.2L734.6 171.5L733.3 172.5L735.1 166.8L734.1 167.8ZM745 150L747.4 158.0L746.2 157.0L748.9 166.0L746.9 165.0L750.3 174.0L747.7 173.0L751.8 182.0L738.2 182.0L742.3 173.0L739.7 174.0L743.1 165.0L741.1 166.0L743.8 157.0L742.6 158.0ZM754 150L756.4 158.0L755.2 157.0L757.9 166.0L755.9 165.0L759.3 174.0L756.7 173.0L760.8 182.0L747.2 182.0L751.3 173.0L748.7 174.0L752.1 165.0L750.1 166.0L752.8 157.0L751.6 158.0ZM763 155L765.2 161.8L764.1 160.8L766.4 168.5L764.7 167.5L767.6 175.2L765.3 174.2L768.9 182.0L757.1 182.0L760.7 174.2L758.4 175.2L761.3 167.5L759.6 168.5L761.9 160.8L760.8 161.8ZM772 162L773.9 167.0L773.0 166.0L774.8 172.0L773.4 171.0L775.7 177.0L773.9 176.0L776.6 182.0L767.4 182.0L770.1 176.0L768.3 177.0L770.6 171.0L769.2 172.0L771.0 166.0L770.1 167.0ZM781 150L783.4 158.0L782.2 157.0L784.9 166.0L782.9 165.0L786.3 174.0L783.7 173.0L787.8 182.0L774.2 182.0L778.3 173.0L775.7 174.0L779.1 165.0L777.1 166.0L779.8 157.0L778.6 158.0ZM790 151L792.4 158.8L791.2 157.8L793.8 166.5L791.9 165.5L795.2 174.2L792.6 173.2L796.6 182.0L783.4 182.0L787.4 173.2L784.8 174.2L788.1 165.5L786.2 166.5L788.8 157.8L787.6 158.8ZM799 144L801.7 153.5L800.4 152.5L803.4 163.0L801.2 162.0L805.1 172.5L802.1 171.5L806.8 182.0L791.2 182.0L795.9 171.5L792.9 172.5L796.8 162.0L794.6 163.0L797.6 152.5L796.3 153.5ZM808 162L809.9 167.0L809.0 166.0L810.8 172.0L809.4 171.0L811.7 177.0L809.9 176.0L812.6 182.0L803.4 182.0L806.1 176.0L804.3 177.0L806.6 171.0L805.2 172.0L807.0 166.0L806.1 167.0ZM817 147L819.6 155.8L818.3 154.8L821.1 164.5L819.1 163.5L822.7 173.2L819.9 172.2L824.3 182.0L809.7 182.0L814.1 172.2L811.3 173.2L814.9 163.5L812.9 164.5L815.7 154.8L814.4 155.8ZM826 164L827.8 168.5L826.9 167.5L828.6 173.0L827.3 172.0L829.4 177.5L827.7 176.5L830.2 182.0L821.8 182.0L824.3 176.5L822.6 177.5L824.7 172.0L823.4 173.0L825.1 167.5L824.2 168.5ZM835 160L837.0 165.5L836.0 164.5L838.0 171.0L836.5 170.0L839.0 176.5L837.0 175.5L840.0 182.0L830.0 182.0L833.0 175.5L831.0 176.5L833.5 170.0L832.0 171.0L834.0 164.5L833.0 165.5ZM844 166L845.7 170.0L844.9 169.0L846.4 174.0L845.2 173.0L847.2 178.0L845.6 177.0L847.9 182.0L840.1 182.0L842.4 177.0L840.8 178.0L842.8 173.0L841.6 174.0L843.1 169.0L842.3 170.0ZM853 162L854.9 167.0L854.0 166.0L855.8 172.0L854.4 171.0L856.7 177.0L854.9 176.0L857.6 182.0L848.4 182.0L851.1 176.0L849.3 177.0L851.6 171.0L850.2 172.0L852.0 166.0L851.1 167.0ZM862 156L864.2 162.5L863.1 161.5L865.3 169.0L863.7 168.0L866.5 175.5L864.3 174.5L867.7 182.0L856.3 182.0L859.7 174.5L857.5 175.5L860.3 168.0L858.7 169.0L860.9 161.5L859.8 162.5ZM871 154L873.3 161.0L872.1 160.0L874.5 168.0L872.8 167.0L875.8 175.0L873.4 174.0L877.0 182.0L865.0 182.0L868.6 174.0L866.2 175.0L869.2 167.0L867.5 168.0L869.9 160.0L868.7 161.0ZM880 145L882.7 154.2L881.3 153.2L884.3 163.5L882.2 162.5L886.0 172.8L883.0 171.8L887.7 182.0L872.3 182.0L877.0 171.8L874.0 172.8L877.8 162.5L875.7 163.5L878.7 153.2L877.3 154.2ZM889 148L891.5 156.5L890.3 155.5L893.1 165.0L891.0 164.0L894.6 173.5L891.8 172.5L896.1 182.0L881.9 182.0L886.2 172.5L883.4 173.5L887.0 164.0L884.9 165.0L887.7 155.5L886.5 156.5ZM898 163L899.9 167.8L898.9 166.8L900.7 172.5L899.4 171.5L901.6 177.2L899.8 176.2L902.4 182.0L893.6 182.0L896.2 176.2L894.4 177.2L896.6 171.5L895.3 172.5L897.1 166.8L896.1 167.8ZM907 157L909.1 163.2L908.1 162.2L910.2 169.5L908.6 168.5L911.4 175.8L909.2 174.8L912.5 182.0L901.5 182.0L904.8 174.8L902.6 175.8L905.4 168.5L903.8 169.5L905.9 162.2L904.9 163.2ZM916 155L918.2 161.8L917.1 160.8L919.4 168.5L917.7 167.5L920.6 175.2L918.3 174.2L921.9 182.0L910.1 182.0L913.7 174.2L911.4 175.2L914.3 167.5L912.6 168.5L914.9 160.8L913.8 161.8ZM925 156L927.2 162.5L926.1 161.5L928.3 169.0L926.7 168.0L929.5 175.5L927.3 174.5L930.7 182.0L919.3 182.0L922.7 174.5L920.5 175.5L923.3 168.0L921.7 169.0L923.9 161.5L922.8 162.5ZM934 155L936.2 161.8L935.1 160.8L937.4 168.5L935.7 167.5L938.6 175.2L936.3 174.2L939.9 182.0L928.1 182.0L931.7 174.2L929.4 175.2L932.3 167.5L930.6 168.5L932.9 160.8L931.8 161.8ZM943 166L944.7 170.0L943.9 169.0L945.4 174.0L944.2 173.0L946.2 178.0L944.6 177.0L946.9 182.0L939.1 182.0L941.4 177.0L939.8 178.0L941.8 173.0L940.6 174.0L942.1 169.0L941.3 170.0ZM952 146L954.6 155.0L953.3 154.0L956.2 164.0L954.1 163.0L957.9 173.0L954.9 172.0L959.5 182.0L944.5 182.0L949.1 172.0L946.1 173.0L949.9 163.0L947.8 164.0L950.7 154.0L949.4 155.0ZM961 151L963.4 158.8L962.2 157.8L964.8 166.5L962.9 165.5L966.2 174.2L963.6 173.2L967.6 182.0L954.4 182.0L958.4 173.2L955.8 174.2L959.1 165.5L957.2 166.5L959.8 157.8L958.6 158.8ZM970 160L972.0 165.5L971.0 164.5L973.0 171.0L971.5 170.0L974.0 176.5L972.0 175.5L975.0 182.0L965.0 182.0L968.0 175.5L966.0 176.5L968.5 170.0L967.0 171.0L969.0 164.5L968.0 165.5ZM979 165L980.8 169.2L979.9 168.2L981.5 173.5L980.3 172.5L982.3 177.8L980.6 176.8L983.1 182.0L974.9 182.0L977.4 176.8L975.7 177.8L977.7 172.5L976.5 173.5L978.1 168.2L977.2 169.2ZM1255 147L1257.6 155.8L1256.3 154.8L1259.2 164.5L1257.1 163.5L1260.7 173.2L1257.9 172.2L1262.3 182.0L1247.7 182.0L1252.1 172.2L1249.3 173.2L1252.9 163.5L1250.8 164.5L1253.7 154.8L1252.4 155.8ZM1264 165L1265.8 169.2L1264.9 168.2L1266.5 173.5L1265.3 172.5L1267.3 177.8L1265.6 176.8L1268.1 182.0L1259.9 182.0L1262.4 176.8L1260.7 177.8L1262.7 172.5L1261.5 173.5L1263.1 168.2L1262.2 169.2ZM1273 148L1275.5 156.5L1274.3 155.5L1277.1 165.0L1275.0 164.0L1278.6 173.5L1275.8 172.5L1280.1 182.0L1265.9 182.0L1270.2 172.5L1267.4 173.5L1271.0 164.0L1268.9 165.0L1271.7 155.5L1270.5 156.5ZM1282 161L1283.9 166.2L1283.0 165.2L1284.9 171.5L1283.4 170.5L1285.8 176.8L1283.9 175.8L1286.8 182.0L1277.2 182.0L1280.1 175.8L1278.2 176.8L1280.6 170.5L1279.1 171.5L1281.0 165.2L1280.1 166.2ZM1291 161L1292.9 166.2L1292.0 165.2L1293.9 171.5L1292.4 170.5L1294.8 176.8L1292.9 175.8L1295.8 182.0L1286.2 182.0L1289.1 175.8L1287.2 176.8L1289.6 170.5L1288.1 171.5L1290.0 165.2L1289.1 166.2ZM1300 156L1302.2 162.5L1301.1 161.5L1303.3 169.0L1301.7 168.0L1304.5 175.5L1302.3 174.5L1305.7 182.0L1294.3 182.0L1297.7 174.5L1295.5 175.5L1298.3 168.0L1296.7 169.0L1298.9 161.5L1297.8 162.5ZM1309 153L1311.3 160.2L1310.2 159.2L1312.6 167.5L1310.8 166.5L1313.9 174.8L1311.5 173.8L1315.2 182.0L1302.8 182.0L1306.5 173.8L1304.1 174.8L1307.2 166.5L1305.4 167.5L1307.8 159.2L1306.7 160.2ZM1318 152L1320.3 159.5L1319.2 158.5L1321.7 167.0L1319.8 166.0L1323.0 174.5L1320.5 173.5L1324.4 182.0L1311.6 182.0L1315.5 173.5L1313.0 174.5L1316.2 166.0L1314.3 167.0L1316.8 158.5L1315.7 159.5ZM1327 163L1328.9 167.8L1327.9 166.8L1329.7 172.5L1328.4 171.5L1330.6 177.2L1328.8 176.2L1331.4 182.0L1322.6 182.0L1325.2 176.2L1323.4 177.2L1325.6 171.5L1324.3 172.5L1326.1 166.8L1325.1 167.8ZM1336 164L1337.8 168.5L1336.9 167.5L1338.6 173.0L1337.3 172.0L1339.4 177.5L1337.7 176.5L1340.2 182.0L1331.8 182.0L1334.3 176.5L1332.6 177.5L1334.7 172.0L1333.4 173.0L1335.1 167.5L1334.2 168.5ZM1345 160L1347.0 165.5L1346.0 164.5L1348.0 171.0L1346.5 170.0L1349.0 176.5L1347.0 175.5L1350.0 182.0L1340.0 182.0L1343.0 175.5L1341.0 176.5L1343.5 170.0L1342.0 171.0L1344.0 164.5L1343.0 165.5ZM1354 147L1356.6 155.8L1355.3 154.8L1358.2 164.5L1356.1 163.5L1359.7 173.2L1356.9 172.2L1361.3 182.0L1346.7 182.0L1351.1 172.2L1348.3 173.2L1351.9 163.5L1349.8 164.5L1352.7 154.8L1351.4 155.8ZM1363 159L1365.0 164.8L1364.0 163.8L1366.1 170.5L1364.5 169.5L1367.1 176.2L1365.1 175.2L1368.1 182.0L1357.9 182.0L1360.9 175.2L1358.9 176.2L1361.5 169.5L1359.9 170.5L1362.0 163.8L1361.0 164.8ZM1372 151L1374.4 158.8L1373.2 157.8L1375.8 166.5L1373.9 165.5L1377.2 174.2L1374.6 173.2L1378.6 182.0L1365.4 182.0L1369.4 173.2L1366.8 174.2L1370.1 165.5L1368.2 166.5L1370.8 157.8L1369.6 158.8ZM1381 151L1383.4 158.8L1382.2 157.8L1384.8 166.5L1382.9 165.5L1386.2 174.2L1383.6 173.2L1387.6 182.0L1374.4 182.0L1378.4 173.2L1375.8 174.2L1379.1 165.5L1377.2 166.5L1379.8 157.8L1378.6 158.8ZM1390 162L1391.9 167.0L1391.0 166.0L1392.8 172.0L1391.4 171.0L1393.7 177.0L1391.8 176.0L1394.6 182.0L1385.4 182.0L1388.2 176.0L1386.3 177.0L1388.6 171.0L1387.2 172.0L1389.0 166.0L1388.1 167.0ZM1399 154L1401.3 161.0L1400.1 160.0L1402.5 168.0L1400.8 167.0L1403.8 175.0L1401.4 174.0L1405.0 182.0L1393.0 182.0L1396.6 174.0L1394.2 175.0L1397.2 167.0L1395.5 168.0L1397.9 160.0L1396.7 161.0ZM1408 163L1409.9 167.8L1408.9 166.8L1410.7 172.5L1409.4 171.5L1411.6 177.2L1409.8 176.2L1412.4 182.0L1403.6 182.0L1406.2 176.2L1404.4 177.2L1406.6 171.5L1405.3 172.5L1407.1 166.8L1406.1 167.8ZM1417 163L1418.9 167.8L1417.9 166.8L1419.7 172.5L1418.4 171.5L1420.6 177.2L1418.8 176.2L1421.4 182.0L1412.6 182.0L1415.2 176.2L1413.4 177.2L1415.6 171.5L1414.3 172.5L1416.1 166.8L1415.1 167.8ZM1426 148L1428.5 156.5L1427.3 155.5L1430.1 165.0L1428.0 164.0L1431.6 173.5L1428.8 172.5L1433.1 182.0L1418.9 182.0L1423.2 172.5L1420.4 173.5L1424.0 164.0L1421.9 165.0L1424.7 155.5L1423.5 156.5ZM1435 152L1437.3 159.5L1436.2 158.5L1438.7 167.0L1436.8 166.0L1440.0 174.5L1437.5 173.5L1441.4 182.0L1428.6 182.0L1432.5 173.5L1430.0 174.5L1433.2 166.0L1431.3 167.0L1433.8 158.5L1432.7 159.5Z"/>
+<path d="M690 196L860 186L1040 200L1240 188L1440 178V230H690Z" fill="#051021"/>
+<path fill="#040d18" d="M800 138L805.1 161.0L802.6 160.0L809.3 184.0L804.6 183.0L813.4 207.0L806.7 206.0L817.6 230.0L782.4 230.0L793.3 206.0L786.6 207.0L795.4 183.0L790.7 184.0L797.4 160.0L794.9 161.0ZM1268 188L1270.9 198.5L1269.4 197.5L1272.8 209.0L1270.4 208.0L1274.7 219.5L1271.3 218.5L1276.6 230.0L1259.4 230.0L1264.7 218.5L1261.3 219.5L1265.6 208.0L1263.2 209.0L1266.6 197.5L1265.1 198.5ZM1300 174L1303.5 188.0L1301.8 187.0L1306.0 202.0L1303.0 201.0L1308.6 216.0L1304.3 215.0L1311.1 230.0L1288.9 230.0L1295.7 215.0L1291.4 216.0L1297.0 201.0L1294.0 202.0L1298.2 187.0L1296.5 188.0ZM1378 126L1383.7 152.0L1380.8 151.0L1388.4 178.0L1383.2 177.0L1393.0 204.0L1385.5 203.0L1397.7 230.0L1358.3 230.0L1370.5 203.0L1363.0 204.0L1372.8 177.0L1367.6 178.0L1375.2 151.0L1372.3 152.0ZM1398 98L1404.9 131.0L1401.5 130.0L1410.9 164.0L1404.4 163.0L1416.8 197.0L1407.4 196.0L1422.8 230.0L1373.2 230.0L1388.6 196.0L1379.2 197.0L1391.6 163.0L1385.1 164.0L1394.5 130.0L1391.1 131.0ZM1420 60L1428.7 102.5L1424.3 101.5L1436.3 145.0L1428.2 144.0L1444.0 187.5L1432.0 186.5L1451.6 230.0L1388.4 230.0L1408.0 186.5L1396.0 187.5L1411.8 144.0L1403.7 145.0L1415.7 101.5L1411.3 102.5ZM1438 30L1448.0 80.0L1443.0 79.0L1457.0 130.0L1447.5 129.0L1466.0 180.0L1452.0 179.0L1475.0 230.0L1401.0 230.0L1424.0 179.0L1410.0 180.0L1428.5 129.0L1419.0 130.0L1433.0 79.0L1428.0 80.0Z"/>
 </g>
 
-<!-- capability surfaces -->
-<rect x="18" y="214" width="1244" height="124" rx="10" fill="none" stroke="#334048" stroke-width="2"/>
-
-<g font-family="monospace" font-size="15" font-weight="700" text-anchor="middle">
-  <rect x="36" y="270" width="181" height="48" rx="8" fill="#0a1015" stroke="#2d3941" stroke-width="1.5"/>
-  <text x="126.5" y="301" fill="#28d8d2">ctx.subagents</text>
-
-  <rect x="229" y="270" width="160" height="48" rx="8" fill="#0a1015" stroke="#2d3941" stroke-width="1.5"/>
-  <text x="309" y="301" fill="#59d68b">ctx.jobs</text>
-
-  <rect x="400" y="270" width="236" height="48" rx="8" fill="#0a1015" stroke="#2d3941" stroke-width="1.5"/>
-  <text x="518" y="301" fill="#f5bd4f">ctx.sessionProjections</text>
-
-  <rect x="654" y="270" width="160" height="48" rx="8" fill="#0a1015" stroke="#2d3941" stroke-width="1.5"/>
-  <text x="734" y="301" fill="#8da6ff">ctx.tools</text>
-
-  <rect x="828" y="270" width="183" height="48" rx="8" fill="#0a1015" stroke="#2d3941" stroke-width="1.5"/>
-  <text x="919.5" y="301" fill="#28d8d2">ctx.commands</text>
-
-  <rect x="1026" y="270" width="180" height="48" rx="8" fill="#0a1015" stroke="#2d3941" stroke-width="1.5"/>
-  <text x="1116" y="301" fill="#9b91ff">ctx.llm</text>
-</g>
-
-<!-- plugin-to-surface connectors -->
-<g stroke="#718087" stroke-width="1.5" stroke-dasharray="4 5" fill="none">
-  <line x1="158" y1="149" x2="126.5" y2="270"/>
-  <line x1="392" y1="149" x2="309" y2="270"/>
-  <line x1="598.5" y1="149" x2="518" y2="270"/>
-  <line x1="765" y1="149" x2="734" y2="270"/>
-  <line x1="919" y1="149" x2="919.5" y2="270"/>
-  <line x1="1100.5" y1="149" x2="1116" y2="270"/>
-</g>
-<g fill="none" stroke="#718087" stroke-width="1.5">
-  <polyline points="121.5,262 126.5,270 131.5,262"/>
-  <polyline points="304,262 309,270 314,262"/>
-  <polyline points="513,262 518,270 523,262"/>
-  <polyline points="729,262 734,270 739,262"/>
-  <polyline points="914.5,262 919.5,270 924.5,262"/>
-  <polyline points="1111,262 1116,270 1121,262"/>
-</g>
-
-<!-- row2 title rendered after its connectors, with a small backing chip, so the crossing lines duck behind the label instead of cutting through it -->
-<rect x="369" y="224" width="541" height="36" rx="6" fill="#080f13"/>
-<text x="640" y="248" fill="#28d8d2" font-family="monospace" font-size="23" font-weight="700" text-anchor="middle">Standard Harness capability surfaces</text>
-
-<!-- presentation adapters -->
-<rect x="18" y="372" width="1244" height="128" rx="10" fill="none" stroke="#25c9c6" stroke-width="2"/>
-
-<g font-family="monospace" font-size="15" font-weight="600" text-anchor="middle">
-  <g><rect x="39" y="426" width="168" height="46" rx="8" fill="#0a1015" stroke="#344149" stroke-width="1.5"/><text x="123" y="455" fill="#f4f7f8">Work adapter</text></g>
-  <g><rect x="247" y="426" width="168" height="46" rx="8" fill="#0a1015" stroke="#344149" stroke-width="1.5"/><text x="331" y="455" fill="#f4f7f8">Work adapter</text></g>
-  <g><rect x="455" y="426" width="168" height="46" rx="8" fill="#0a1015" stroke="#344149" stroke-width="1.5"/><text x="539" y="455" fill="#f4f7f8">Todo adapter</text></g>
-  <g><rect x="663" y="426" width="168" height="46" rx="8" fill="#0a1015" stroke="#344149" stroke-width="1.5"/><text x="747" y="455" fill="#f4f7f8">Tool adapter</text></g>
-  <g><rect x="871" y="426" width="168" height="46" rx="8" fill="#0a1015" stroke="#344149" stroke-width="1.5"/><text x="955" y="455" fill="#f4f7f8">Command adapter</text></g>
-  <g><rect x="1079" y="426" width="168" height="46" rx="8" fill="#0a1015" stroke="#344149" stroke-width="1.5"/><text x="1163" y="455" fill="#f4f7f8">Model adapter</text></g>
-</g>
-
-<!-- surface-to-adapter connectors: neutral gray (not the adapters' teal) so the lines read clearly against the box border/title, e.g. the ctx.tools arrow -->
-<g fill="none" stroke="#718087" stroke-width="2">
-  <line x1="126.5" y1="318" x2="123" y2="426"/>
-  <line x1="309" y1="318" x2="331" y2="426"/>
-  <line x1="518" y1="318" x2="539" y2="426"/>
-  <line x1="734" y1="318" x2="747" y2="426"/>
-  <line x1="919.5" y1="318" x2="955" y2="426"/>
-  <line x1="1116" y1="318" x2="1163" y2="426"/>
-  <polyline points="118,418 123,426 128,418"/>
-  <polyline points="326,418 331,426 336,418"/>
-  <polyline points="534,418 539,426 544,418"/>
-  <polyline points="742,418 747,426 752,418"/>
-  <polyline points="950,418 955,426 960,418"/>
-  <polyline points="1158,418 1163,426 1168,418"/>
-</g>
-
-<!-- row3 title rendered after its connectors, with a small backing chip, so the crossing lines duck behind the label -->
-<rect x="382" y="381" width="517" height="34" rx="6" fill="#080f13"/>
-<text x="640" y="404" fill="#28d8d2" font-family="monospace" font-size="22" font-weight="700" text-anchor="middle">dshline presentation adapters</text>
-
-<!-- TuiSlots / Screen -->
-<rect x="18" y="526" width="1244" height="80" rx="10" fill="#081016" stroke="#25c9c6" stroke-width="2"/>
-<text x="640" y="558" fill="#28d8d2" font-family="monospace" font-size="21" font-weight="700" text-anchor="middle">▦  TuiSlots / Screen</text>
-<text x="640" y="585" fill="#aeb9bf" font-family="monospace" font-size="14" text-anchor="middle">Generic slots · Composable · Provider-neutral</text>
-<line x1="640" y1="500" x2="640" y2="526" stroke="#25c9c6" stroke-width="2"/>
-<polyline points="635,518 640,526 645,518" fill="none" stroke="#25c9c6" stroke-width="2"/>
-
-<!-- Native terminal -->
-<rect x="18" y="628" width="1244" height="286" rx="10" fill="none" stroke="#37434a" stroke-width="2"/>
-<text x="640" y="661" fill="#28d8d2" font-family="monospace" font-size="22" font-weight="700" text-anchor="middle">Native terminal UI</text>
-<text x="640" y="686" fill="#aeb9bf" font-family="monospace" font-size="14" text-anchor="middle">Real terminal · Real scrollback · Bounded live region</text>
-
-<rect x="34" y="701" width="1212" height="193" rx="8" fill="#080d12" stroke="#2d3941" stroke-width="2"/>
-<circle cx="57" cy="719" r="6" fill="#ef655d"/><circle cx="80" cy="719" r="6" fill="#efb54c"/><circle cx="103" cy="719" r="6" fill="#59c56f"/>
-
-<!-- terminal panels -->
-<g font-family="monospace">
-  <g>
-    <rect x="48" y="739" width="234" height="128" rx="7" fill="#0a1015" stroke="#2c3840" stroke-width="1.5"/>
-    <text x="62" y="766" fill="#28d8d2" font-size="14" font-weight="700">/work</text>
-    <text x="62" y="789" fill="#aeb9bf" font-size="12">Subagents</text>
-    <text x="62" y="817" fill="#f4f7f8" font-size="12">&gt; coder</text><text x="198" y="817" fill="#59d68b" font-size="12">idle</text>
-  </g>
-  <g>
-    <rect x="294" y="739" width="220" height="128" rx="7" fill="#0a1015" stroke="#2c3840" stroke-width="1.5"/>
-    <text x="308" y="766" fill="#28d8d2" font-size="14" font-weight="700">/work</text>
-    <text x="308" y="789" fill="#aeb9bf" font-size="12">Jobs</text>
-    <text x="308" y="817" fill="#f4f7f8" font-size="12">#128 ingest-repo</text><text x="452" y="817" fill="#f5bd4f" font-size="12">running</text>
-  </g>
-  <g>
-    <rect x="526" y="739" width="220" height="128" rx="7" fill="#0a1015" stroke="#2c3840" stroke-width="1.5"/>
-    <text x="540" y="766" fill="#28d8d2" font-size="14" font-weight="700">/todos</text>
-    <text x="540" y="789" fill="#aeb9bf" font-size="12">Todos</text>
-    <text x="540" y="817" fill="#f4f7f8" font-size="12">☑ Index docs</text>
-  </g>
-  <g>
-    <rect x="758" y="739" width="220" height="128" rx="7" fill="#0a1015" stroke="#2c3840" stroke-width="1.5"/>
-    <text x="772" y="766" fill="#28d8d2" font-size="14" font-weight="700">Tool card</text>
-    <text x="772" y="789" fill="#aeb9bf" font-size="12">Tool output</text>
-    <text x="772" y="817" fill="#f4f7f8" font-size="12">&gt; search_code</text>
-  </g>
-  <g>
-    <rect x="990" y="739" width="235" height="128" rx="7" fill="#0a1015" stroke="#2c3840" stroke-width="1.5"/>
-    <text x="1004" y="766" fill="#28d8d2" font-size="14" font-weight="700">/model</text>
-    <text x="1004" y="789" fill="#aeb9bf" font-size="12">Model picker</text>
-    <text x="1004" y="817" fill="#f4f7f8" font-size="12">&gt; deepseek-chat</text>
-  </g>
-</g>
-<text x="48" y="881" fill="#28d8d2" font-family="monospace" font-size="12">DeepSeek Harness  ·  dshline</text>
-<text x="1218" y="881" fill="#aeb9bf" font-family="monospace" font-size="12" text-anchor="end">↕ scrollback  ·  • live region</text>
-
-<line x1="640" y1="606" x2="640" y2="628" stroke="#25c9c6" stroke-width="2"/>
-<polyline points="635,620 640,628 645,620" fill="none" stroke="#25c9c6" stroke-width="2"/>
-
-<!-- right principle rail -->
-<text x="1402" y="61" fill="#28d8d2" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle">Key principle</text>
-
-<rect x="1292" y="86" width="220" height="114" rx="10" fill="none" stroke="#25c9c6" stroke-width="2"/>
-<text x="1402" y="132" fill="#28d8d2" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle">Harness owns</text>
-<text x="1402" y="159" fill="#28d8d2" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle">capabilities</text>
-
-<line x1="1402" y1="200" x2="1402" y2="244" stroke="#25c9c6" stroke-width="2"/>
-<polyline points="1397,236 1402,244 1407,236" fill="none" stroke="#25c9c6" stroke-width="2"/>
-
-<rect x="1292" y="244" width="220" height="114" rx="10" fill="none" stroke="#25c9c6" stroke-width="2"/>
-<text x="1402" y="291" fill="#28d8d2" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle">dshline owns</text>
-<text x="1402" y="318" fill="#28d8d2" font-family="monospace" font-size="16" font-weight="700" text-anchor="middle">terminal presentation</text>
-
-<rect x="1274" y="397" width="238" height="352" rx="10" fill="#080e13" stroke="#2d3941" stroke-width="2"/>
-<text x="1393" y="430" fill="#28d8d2" font-family="monospace" font-size="18" font-weight="700" text-anchor="middle">Why it matters</text>
-<g font-family="monospace" font-size="13" fill="#aeb9bf">
-  <text x="1294" y="470" fill="#28d8d2" font-size="15" font-weight="700">✓</text><text x="1318" y="470">Plugin-native</text>
-  <text x="1294" y="510" fill="#28d8d2" font-size="15" font-weight="700">✓</text><text x="1318" y="510">Provider-neutral</text>
-  <text x="1294" y="550" fill="#28d8d2" font-size="15" font-weight="700">✓</text><text x="1318" y="550">Prefer generic adapters</text>
-  <text x="1318" y="574">where seams exist</text>
-  <text x="1294" y="614" fill="#28d8d2" font-size="15" font-weight="700">✓</text><text x="1318" y="614">Real terminal</text>
-  <text x="1318" y="636">scrollback</text>
-  <text x="1294" y="676" fill="#28d8d2" font-size="15" font-weight="700">✓</text><text x="1318" y="676">Bounded live region</text>
-  <text x="1294" y="716" fill="#28d8d2" font-size="15" font-weight="700">✓</text><text x="1318" y="716">Native terminal UI</text>
-</g>
-
-<!-- bottom statement -->
-<rect x="18" y="942" width="1494" height="64" rx="8" fill="none" stroke="#47525a" stroke-width="1.5"/>
-<text x="48" y="981" fill="#f4f7f8" font-family="monospace" font-size="21" font-weight="700">&gt;_</text>
-<text x="92" y="981" fill="#f4f7f8" font-family="monospace" font-size="15" font-weight="600">dshline doesn’t reimplement plugins or providers.</text>
-<text x="584" y="981" fill="#28d8d2" font-family="monospace" font-size="14">It reads standard capability surfaces and presents them natively in your terminal.</text>
+<!-- header -->
+<text x="72" y="57" class="m b" xml:space="preserve">dsh<tspan class="t">line</tspan>  <tspan class="d" font-weight="400">/</tspan>  <tspan class="t" font-weight="400">architecture</tspan></text>
+<text x="70" y="134" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="54" font-weight="700" fill="#f7fffb">From plugin to terminal</text>
+<text x="72" y="184" class="m d">Harness runs it. dshline draws it.</text>
+<rect x="41" y="230" width="1358" height="862" rx="22" fill="#071221" stroke="#28414f" stroke-width="2"/>
+<path d="M86 276H78Q70 276 70 284V356Q70 364 78 364H1362Q1370 364 1370 356V284Q1370 276 1362 276M322 276H978M1354 276H1362" fill="none" stroke="#4a6b7c" stroke-width="2"/>
+<text x="100" y="284" class="m b y">Harness plugins</text>
+<text x="1340" y="284" text-anchor="end" class="m d">Harness owns capabilities</text>
+<path d="M86 416H78Q70 416 70 424V496Q70 504 78 504H1362Q1370 504 1370 496V424Q1370 416 1362 416M406 416H1352H1362" fill="none" stroke="#4a6b7c" stroke-width="2"/>
+<text x="100" y="424" class="m b y">Standard capabilities</text>
+<path d="M86 556H78Q70 556 70 564V636Q70 644 78 644H1362Q1370 644 1370 636V564Q1370 556 1362 556M336 556H978M1354 556H1362" fill="none" stroke="#4a6b7c" stroke-width="2"/>
+<text x="100" y="564" class="m b t">dshline adapters</text>
+<text x="1340" y="564" text-anchor="end" class="m d">dshline owns presentation</text>
+<rect x="90" y="300" width="210" height="46" rx="7" fill="#0b1b2b" stroke="#4be3d0" stroke-opacity=".6" stroke-width="2"/><text x="195" y="330" text-anchor="middle" class="m" style="font-size:21px">Subagents</text>
+<rect x="90" y="440" width="210" height="46" rx="7" fill="#0b1b2b" stroke="#4be3d0" stroke-opacity=".6" stroke-width="2"/><text x="195" y="470" text-anchor="middle" class="m" style="font-size:21px;fill:#4be3d0">ctx.subagents</text>
+<path d="M195 369V400M188 391L195 400L202 391" fill="none" stroke="#4be3d0" stroke-width="2.5"/>
+<path d="M195 509V540M188 531L195 540L202 531" fill="none" stroke="#4be3d0" stroke-width="2.5"/>
+<rect x="318" y="300" width="146" height="46" rx="7" fill="#0b1b2b" stroke="#7cf0a4" stroke-opacity=".6" stroke-width="2"/><text x="391" y="330" text-anchor="middle" class="m" style="font-size:21px">Jobs</text>
+<rect x="318" y="440" width="146" height="46" rx="7" fill="#0b1b2b" stroke="#7cf0a4" stroke-opacity=".6" stroke-width="2"/><text x="391" y="470" text-anchor="middle" class="m" style="font-size:21px;fill:#7cf0a4">ctx.jobs</text>
+<path d="M391 369V400M384 391L391 400L398 391" fill="none" stroke="#7cf0a4" stroke-width="2.5"/>
+<path d="M391 509V540M384 531L391 540L398 531" fill="none" stroke="#7cf0a4" stroke-width="2.5"/>
+<rect x="482" y="300" width="324" height="46" rx="7" fill="#0b1b2b" stroke="#ffd27d" stroke-opacity=".6" stroke-width="2"/><text x="644" y="330" text-anchor="middle" class="m" style="font-size:21px">Todos</text>
+<rect x="482" y="440" width="324" height="46" rx="7" fill="#0b1b2b" stroke="#ffd27d" stroke-opacity=".6" stroke-width="2"/><text x="644" y="470" text-anchor="middle" class="m" style="font-size:21px;fill:#ffd27d">ctx.sessionProjections</text>
+<path d="M644 369V400M637 391L644 400L651 391" fill="none" stroke="#ffd27d" stroke-width="2.5"/>
+<path d="M644 509V540M637 531L644 540L651 531" fill="none" stroke="#ffd27d" stroke-width="2.5"/>
+<rect x="824" y="300" width="159" height="46" rx="7" fill="#0b1b2b" stroke="#a99bff" stroke-opacity=".6" stroke-width="2"/><text x="904" y="330" text-anchor="middle" class="m" style="font-size:21px">Tools</text>
+<rect x="824" y="440" width="159" height="46" rx="7" fill="#0b1b2b" stroke="#a99bff" stroke-opacity=".6" stroke-width="2"/><text x="904" y="470" text-anchor="middle" class="m" style="font-size:21px;fill:#a99bff">ctx.tools</text>
+<path d="M904 369V400M897 391L904 400L911 391" fill="none" stroke="#a99bff" stroke-width="2.5"/>
+<path d="M904 509V540M897 531L904 540L911 531" fill="none" stroke="#a99bff" stroke-width="2.5"/>
+<rect x="1001" y="300" width="197" height="46" rx="7" fill="#0b1b2b" stroke="#6fb7ff" stroke-opacity=".6" stroke-width="2"/><text x="1100" y="330" text-anchor="middle" class="m" style="font-size:21px">Commands</text>
+<rect x="1001" y="440" width="197" height="46" rx="7" fill="#0b1b2b" stroke="#6fb7ff" stroke-opacity=".6" stroke-width="2"/><text x="1100" y="470" text-anchor="middle" class="m" style="font-size:21px;fill:#6fb7ff">ctx.commands</text>
+<path d="M1100 369V400M1093 391L1100 400L1107 391" fill="none" stroke="#6fb7ff" stroke-width="2.5"/>
+<path d="M1100 509V540M1093 531L1100 540L1107 531" fill="none" stroke="#6fb7ff" stroke-width="2.5"/>
+<rect x="1216" y="300" width="134" height="46" rx="7" fill="#0b1b2b" stroke="#ff9f9f" stroke-opacity=".6" stroke-width="2"/><text x="1283" y="330" text-anchor="middle" class="m" style="font-size:21px">Models</text>
+<rect x="1216" y="440" width="134" height="46" rx="7" fill="#0b1b2b" stroke="#ff9f9f" stroke-opacity=".6" stroke-width="2"/><text x="1283" y="470" text-anchor="middle" class="m" style="font-size:21px;fill:#ff9f9f">ctx.llm</text>
+<path d="M1283 369V400M1276 391L1283 400L1290 391" fill="none" stroke="#ff9f9f" stroke-width="2.5"/>
+<path d="M1283 509V540M1276 531L1283 540L1290 531" fill="none" stroke="#ff9f9f" stroke-width="2.5"/>
+<rect x="90" y="580" width="374" height="46" rx="7" fill="#0b1b2b" stroke="#4be3d0" stroke-opacity=".6" stroke-width="2"/><text x="277" y="610" text-anchor="middle" class="m" style="font-size:21px">Work</text>
+<path d="M277 649V680M270 671L277 680L284 671" fill="none" stroke="#4be3d0" stroke-width="2.5"/>
+<rect x="482" y="580" width="324" height="46" rx="7" fill="#0b1b2b" stroke="#ffd27d" stroke-opacity=".6" stroke-width="2"/><text x="644" y="610" text-anchor="middle" class="m" style="font-size:21px">Todo</text>
+<path d="M644 649V680M637 671L644 680L651 671" fill="none" stroke="#ffd27d" stroke-width="2.5"/>
+<rect x="824" y="580" width="159" height="46" rx="7" fill="#0b1b2b" stroke="#a99bff" stroke-opacity=".6" stroke-width="2"/><text x="904" y="610" text-anchor="middle" class="m" style="font-size:21px">Tool</text>
+<path d="M904 649V680M897 671L904 680L911 671" fill="none" stroke="#a99bff" stroke-width="2.5"/>
+<rect x="1001" y="580" width="197" height="46" rx="7" fill="#0b1b2b" stroke="#6fb7ff" stroke-opacity=".6" stroke-width="2"/><text x="1100" y="610" text-anchor="middle" class="m" style="font-size:21px">Command</text>
+<path d="M1100 649V680M1093 671L1100 680L1107 671" fill="none" stroke="#6fb7ff" stroke-width="2.5"/>
+<rect x="1216" y="580" width="134" height="46" rx="7" fill="#0b1b2b" stroke="#ff9f9f" stroke-opacity=".6" stroke-width="2"/><text x="1283" y="610" text-anchor="middle" class="m" style="font-size:21px">Model</text>
+<path d="M1283 649V680M1276 671L1283 680L1290 671" fill="none" stroke="#ff9f9f" stroke-width="2.5"/>
+<path d="M86 696H78Q70 696 70 704V752Q70 760 78 760H1362Q1370 760 1370 752V704Q1370 696 1362 696M350 696H1352H1362" fill="none" stroke="#4a6b7c" stroke-width="2"/>
+<text x="100" y="704" class="m b t">TuiSlots / Screen</text>
+<text x="100" y="738" class="m d">every terminal write goes through here</text>
+<path d="M720 765V796M713 787L720 796L727 787" fill="none" stroke="#4be3d0" stroke-width="2.5"/>
+<path d="M86 812H78Q70 812 70 820V1052Q70 1060 78 1060H1362Q1370 1060 1370 1052V820Q1370 812 1362 812M322 812H1118M1354 812H1362" fill="none" stroke="#4a6b7c" stroke-width="2"/>
+<text x="100" y="820" class="m b t">Native terminal</text>
+<text x="1340" y="820" text-anchor="end" class="m d">real scrollback</text>
+<rect x="90" y="838" width="374" height="46" rx="7" fill="#0b1b2b" stroke="#4be3d0" stroke-opacity=".6" stroke-width="2"/><text x="277" y="868" text-anchor="middle" class="m" style="font-size:21px">/work</text>
+<rect x="482" y="838" width="324" height="46" rx="7" fill="#0b1b2b" stroke="#ffd27d" stroke-opacity=".6" stroke-width="2"/><text x="644" y="868" text-anchor="middle" class="m" style="font-size:21px">/todos</text>
+<rect x="824" y="838" width="159" height="46" rx="7" fill="#0b1b2b" stroke="#a99bff" stroke-opacity=".6" stroke-width="2"/><text x="904" y="868" text-anchor="middle" class="m" style="font-size:21px">tool cards</text>
+<rect x="1001" y="838" width="197" height="46" rx="7" fill="#0b1b2b" stroke="#6fb7ff" stroke-opacity=".6" stroke-width="2"/><text x="1100" y="868" text-anchor="middle" class="m" style="font-size:21px">/ menu</text>
+<rect x="1216" y="838" width="134" height="46" rx="7" fill="#0b1b2b" stroke="#ff9f9f" stroke-opacity=".6" stroke-width="2"/><text x="1283" y="868" text-anchor="middle" class="m" style="font-size:21px">/model</text>
+<circle cx="107" cy="920" r="7" fill="#7cf0a4"/><text x="130" y="928" class="m">Finished output</text><text x="400" y="928" class="m d">stays in scrollback, never rewritten</text>
+<rect x="90" y="950" width="1260" height="42" rx="5" fill="#102f40"/><text x="100" y="979" class="m b t">›</text><text x="130" y="979" class="m b t">Live region</text><text x="400" y="979" class="m">bounded, the only part that redraws</text>
+<text x="130" y="1030" class="m d">scroll · select · copy, exactly as your terminal does</text>
 </svg>
