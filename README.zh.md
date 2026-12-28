@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/dshline-hero.svg" alt="" />
+  <img src=".github/assets/dshline-hero.png" alt="" />
 </p>
 
 # dshline
@@ -22,7 +22,7 @@ dshline 在 Harness 进程内运行，是 Harness 能力的直接消费方，而
 ## 实际效果
 
 <p align="center">
-  <img src=".github/assets/dshline-demo.gif" alt="dshline 的终端动画演示：选择 Harness 模型、委派一个仓库任务，以及查看进行中的工作。" />
+  <img src=".github/assets/dshline-demo.gif" alt="dshline 脚本演示：选择模型，在 /work 中查看两个子智能体的进度，再查看让线路图重新显示缺失车站的代码改动。" />
 </p>
 
 ## 安装
