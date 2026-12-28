@@ -29,9 +29,10 @@ packages:
 overrides:
   'fast-uri': '3.1.9'
   'launch-editor': '2.14.2'
+  'semver@7': '7.8.6'
   'source-map-js': '1.2.2'
   'undici': '8.12.2'
-  'vite': '7.3.7'
+  'vite': '7.3.8'
   'zod': '4.6.6'
 
 # esbuild arrives transitively through vitest and links a platform binary from a
