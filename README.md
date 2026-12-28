@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/dshline-hero.svg" alt="" />
+  <img src=".github/assets/dshline-hero.png" alt="" />
 </p>
 
 # dshline
@@ -22,7 +22,7 @@ dshline runs in-process as a direct consumer of Harness capabilities rather than
 ## See it in action
 
 <p align="center">
-  <img src=".github/assets/dshline-demo.gif" alt="Animated terminal walkthrough of dshline: selecting a Harness model, delegating a repository task, and inspecting active work." />
+  <img src=".github/assets/dshline-demo.gif" alt="Scripted dshline demo: choose a model, follow two subagents in /work, and review the fix that restores the missing train stop." />
 </p>
 
 ## Install
