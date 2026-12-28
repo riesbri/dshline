@@ -48,7 +48,7 @@ function ready(rows: readonly CompositionRow[], overrides: Partial<Extract<Plugi
     browsing: { kind: 'rows', presetId: 'standard', tree: { kind: 'parsed', rows } },
     // No capability registry unless a test names one: health then claims
     // nothing, which keeps every other case in this file about layout.
-    host: { subagentProviders: undefined },
+    host: { hasSubagentProvider: undefined },
     ...overrides,
   }
 }
@@ -529,7 +529,9 @@ describe('enter is the same gesture as space on a row', () => {
 describe('host capability health on a row', () => {
   /** A reading whose Host mounts a subagent registry with `providers`. */
   function withHost(rows: readonly CompositionRow[], providers: readonly string[] | undefined): PluginsState {
-    return ready(rows, { host: { subagentProviders: providers } })
+    return ready(rows, { host: {
+        hasSubagentProvider: providers === undefined ? undefined : (name: string) => providers.includes(name),
+      } })
   }
 
   /** One delegation row naming `provider`. */

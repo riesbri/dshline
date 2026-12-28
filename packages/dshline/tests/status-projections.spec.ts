@@ -101,7 +101,7 @@ function registry(cut: Cut): Registry {
   return {
     asked,
     publish: next => { current = next },
-    snapshot: (_session: unknown, keys?: readonly string[]): unknown => {
+    getProjections: (_session: unknown, keys?: readonly string[]): unknown => {
       asked.push(keys)
       const entries = Object.entries(current.values)
       return {
@@ -112,7 +112,7 @@ function registry(cut: Cut): Registry {
       }
     },
     onChanged: () => () => {},
-  } as unknown as Registry & { snapshot: unknown }
+  } as unknown as Registry & { getProjections: unknown }
 }
 
 /** What the attachment fixture hands back. */

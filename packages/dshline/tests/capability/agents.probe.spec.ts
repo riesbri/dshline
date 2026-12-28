@@ -20,12 +20,14 @@
  * policy, or lifecycle behavior. Those are owned by the installed provider.
  * @module
  */
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, {
   type Agent,
   type AgentFactory,
+  type AgentStartRequest,
   type AgentHandle,
   type CreateAgentOptions,
   type ResumeAgentOptions,
@@ -67,6 +69,7 @@ async function localHandle(ctx: Context, id: SessionId, source: SessionStartSour
 /** Mount the real registry without an agent loop or persistence plugin. */
 async function mounted(): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   return ctx
@@ -97,40 +100,36 @@ describe('capability: agents', () => {
 
   it('delegates create and resume options through the AgentFactory seam, each with its own lifecycle source', async () => {
     const ctx = await mounted()
-    const creates: CreateAgentOptions[] = []
-    const resumes: ResumeAgentOptions[] = []
+    const requests: AgentStartRequest[] = []
     // What every `agent/created` listener saw, in publication order. The Goal
     // service is one such listener in production, and `source` is the only
     // thing distinguishing a fresh start from a reopened session on that edge.
     const sources: SessionStartSource[] = []
     ctx.on('agent/created', ({ source }) => { sources.push(source) })
     const factory: AgentFactory = {
-      createAgent: async (_ownerCtx, options) => {
-        creates.push(options)
-        return await localHandle(ctx, options.sessionId, 'startup')
-      },
-      resume: async (_ownerCtx, options) => {
-        resumes.push(options)
-        return await localHandle(ctx, options.resumeSessionId, 'resume')
+      start: async (_ownerCtx, request) => {
+        requests.push(request)
+        const source = request.kind === 'resume' ? 'resume' : 'startup'
+        return await localHandle(ctx, request.kind === 'data' ? request.data.header.id : request.sessionId, source)
       },
     }
     const disposeFactory = ctx.agents.setFactory(factory)
-    const createOptions: CreateAgentOptions = {
+    const createOptions = {
       sessionId: SessionId('capability-probe-created'),
       meta: { cwd: '/capability-probe' },
-    }
+    } satisfies CreateAgentOptions
     const resumeOptions: ResumeAgentOptions = {
       resumeSessionId: SessionId('capability-probe-resumed'),
     }
     try {
       const created = await ctx.agents.create(createOptions)
-      expect(creates).toEqual([createOptions])
+      expect(requests).toEqual([{ kind: 'create', ...createOptions }])
       expect(created.agent).toBe(ctx.agents.get(createOptions.sessionId))
       await created.dispose()
       expect(ctx.agents.get(createOptions.sessionId)).toBeUndefined()
 
       const resumed = await ctx.agents.resume(resumeOptions)
-      expect(resumes).toEqual([resumeOptions])
+      expect(requests.at(-1)).toEqual({ kind: 'resume', sessionId: resumeOptions.resumeSessionId })
       expect(resumed.agent).toBe(ctx.agents.get(resumeOptions.resumeSessionId))
       await resumed.dispose()
       expect(ctx.agents.get(resumeOptions.resumeSessionId)).toBeUndefined()

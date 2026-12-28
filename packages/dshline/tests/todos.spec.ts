@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session, TodoItem } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -15,6 +14,7 @@ import { createEmulator } from '../../../tests/emulator.ts'
 import { SessionProjectionObserver } from '../src/projections/observer.ts'
 import { createTodoOverlay } from '../src/todos/overlay.ts'
 import { todoReading, todoSummary } from '../src/todos/model.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /** Mount the real Todo domain beside the real registry, without a TUI fold. */
 async function mountTodoProjection(ctx: Context): Promise<void> {
@@ -27,9 +27,9 @@ async function mountTodoProjection(ctx: Context): Promise<void> {
 /** Create a live session with the actual Harness Todo projection mounted. */
 async function harness(): Promise<{ ctx: Context; session: Session; observer: SessionProjectionObserver }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await mountTodoProjection(ctx)
-  const session = ctx.sessions.create()
+  const session = liveSession(ctx)
   const observer = new SessionProjectionObserver({ registry: ctx.sessionProjections, session, invalidate: () => {} })
   return { ctx, session, observer }
 }
@@ -46,19 +46,19 @@ describe('Harness Todo projection adapter', () => {
     expect(todoReading(absent.snapshot())).toEqual({ kind: 'projections-unavailable' })
 
     const unregistered = new SessionProjectionObserver({
-      registry: { snapshot: () => ({ asOfSeq: -1, values: {} }), onChanged: () => () => {} } as never,
+      registry: { getProjections: () => ({ asOfSeq: -1, values: {} }), onChanged: () => () => {} } as never,
       session,
       invalidate: () => {},
     })
     expect(todoReading(unregistered.snapshot())).toEqual({ kind: 'unregistered' })
 
     const none = new SessionProjectionObserver({
-      registry: { snapshot: () => ({ asOfSeq: -1, values: { todos: null } }), onChanged: () => () => {} } as never,
+      registry: { getProjections: () => ({ asOfSeq: -1, values: { todos: null } }), onChanged: () => () => {} } as never,
       session,
       invalidate: () => {},
     })
     const empty = new SessionProjectionObserver({
-      registry: { snapshot: () => ({ asOfSeq: -1, values: { todos: [] } }), onChanged: () => () => {} } as never,
+      registry: { getProjections: () => ({ asOfSeq: -1, values: { todos: [] } }), onChanged: () => () => {} } as never,
       session,
       invalidate: () => {},
     })
@@ -92,8 +92,8 @@ describe('Harness Todo projection adapter', () => {
 
   it('cold-folds a historical list after the real projection unit mounts', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create()
+    await mountSessions(ctx)
+    const session = liveSession(ctx)
     // The registry does not exist yet, so no cell can have observed this write.
     session.append('todo/write', { todos: [{ content: 'historical', status: 'pending' }] })
     await mountTodoProjection(ctx)
@@ -106,8 +106,8 @@ describe('Harness Todo projection adapter', () => {
 
   it('cold-folds a later turn start instead of resurrecting a historical list', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create()
+    await mountSessions(ctx)
+    const session = liveSession(ctx)
     // Both events predate the registry, so this first snapshot must use Harness's
     // lazy history fold rather than a cell driven by the live event listener.
     session.append('todo/write', { todos: [{ content: 'older', status: 'completed' }] })

@@ -1,7 +1,7 @@
 /**
  * TEMPORARY COMPATIBILITY SHIM for the adopted Harness generation, registered
- * in HARNESS_COMPAT. Confirmed against 0.2.2-rc.5 at
- * 9c2670d3bce5275e0d1610272958121af87787bb: subprocess-local/src/output.ts
+ * in HARNESS_COMPAT. Confirmed against 0.4.0-rc.1 at
+ * a27af8b2726eccfcbdbffc1c79b5100248bb81bc: subprocess-local/src/output.ts
  * readFrom independently decodes each retained byte slice, and bash-local's
  * consuming reader advances through incomplete UTF-8 characters.
  *

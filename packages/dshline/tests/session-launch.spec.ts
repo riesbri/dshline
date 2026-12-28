@@ -3,7 +3,7 @@ import { WindowModel } from '../src/window-model.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { AgentHandle, CreateAgentOptions, ResumeAgentOptions } from '@deepseek-ai/dsh-agent'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import type { Key } from '@dshline/renderer'
 import { stripAnsi } from '@dshline/renderer'
 import { runWindowSessions } from '../src/index.ts'
@@ -11,6 +11,7 @@ import { TuiSlots } from '../src/slots.ts'
 import { pricingFrom } from '../src/usage.ts'
 import { createWindowExitRequest, routeWindowKey } from '../src/window.ts'
 import type { Window } from '../src/window.ts'
+import { detachedSession } from './sessions.ts'
 
 const contexts: Context[] = []
 afterEach(async () => { for (const ctx of contexts.splice(0)) await ctx.fiber.dispose() })
@@ -24,7 +25,7 @@ async function fixture(resume: boolean | string | undefined, failure?: string) {
   ctx.provide('commands', { list: () => [] } as never)
   ctx.provide('userQuestions', {} as never)
   const selectedId = SessionId('selected')
-  const selected = Session.create(selectedId, undefined, {
+  const selected = detachedSession(selectedId, {
     version: SESSION_FORMAT_VERSION, id: selectedId, createdAt: 0, cwd: '/original', isSeeded: false,
   })
   const records = [{ header: selected.header, live: false, persisted: true }]
@@ -47,7 +48,7 @@ async function fixture(resume: boolean | string | undefined, failure?: string) {
     return handle
   }
   const create = vi.fn(async (options: CreateAgentOptions) => makeHandle(
-    Session.create(options.sessionId!, undefined, {
+    detachedSession(options.sessionId!, {
       version: SESSION_FORMAT_VERSION, id: options.sessionId!, createdAt: 0, isSeeded: false,
       ...options.meta,
     }),

@@ -8,7 +8,7 @@ import CommandRuntime, { CommandDefinitionId, type CommandInvocation } from '@de
 import GoalService, { type GoalView } from '@deepseek-ai/dsh-goal'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { stripAnsi, type Key } from '@dshline/renderer'
 import { attachSession } from '../src/attachment.ts'
@@ -16,6 +16,8 @@ import { TuiSlots } from '../src/slots.ts'
 import { pricingFrom } from '../src/usage.ts'
 import type { AttachOutcome } from '../src/sessions/reopen.ts'
 import type { Window } from '../src/window.ts'
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { liveSession, mountSessions } from './sessions.ts'
 
 const NATIVE_ID = CommandDefinitionId('@deepseek-ai/dsh-command-goal')
 const cleanups: Array<() => Promise<void>> = []
@@ -47,7 +49,7 @@ async function flush(): Promise<void> {
 
 /** Create a genuine registered agent identity, with inert model-delivery methods. */
 async function makeAgent(ctx: Context, id: string, seed?: readonly SessionEvent[]) {
-  const session = ctx.sessions.create(SessionId(id), seed === undefined ? {} : { seed })
+  const session = liveSession(ctx, SessionId(id), seed === undefined ? {} : { seed })
   const agent = {
     id: session.id, session, ctx, options: {}, status: 'idle',
     inbox: { nextStep: [], nextTurn: [] },
@@ -56,7 +58,7 @@ async function makeAgent(ctx: Context, id: string, seed?: readonly SessionEvent[
   } as unknown as Agent
   let scope!: Scope
   await ctx.plugin(Object.assign((inner: Context) => { scope = createScope(inner, agent) }, { inject: ['commands'] }))
-  await ctx.agents.register(agent)
+  await registerTestAgent(ctx, agent)
   return { agent, session, scope }
 }
 
@@ -75,7 +77,7 @@ function rounds(session: Session, goal: GoalView): void {
 /** Real service composition; only the terminal and model execution are doubles. */
 async function fixture(options: { resumed?: boolean; registered?: boolean; goals?: boolean } = {}) {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(CommandRuntime)

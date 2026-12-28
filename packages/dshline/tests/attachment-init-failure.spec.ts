@@ -128,7 +128,7 @@ async function mount(failure: Failure = 'none', sessionId = 'probe', fate: Fate 
   const realInvalidate = ctx.tuiSlots.invalidate.bind(ctx.tuiSlots)
   ctx.tuiSlots.invalidate = (): void => { invalidations += 1; realInvalidate() }
   ctx.provide('sessionProjections', {
-    snapshot: () => ({ asOfSeq: 0, values: {} }),
+    getProjections: () => ({ asOfSeq: 0, values: {} }),
     onChanged: () => () => {},
   } as never)
   ctx.provide('commands', { list: () => [], execute: async () => ({ kind: 'success' }) } as never)

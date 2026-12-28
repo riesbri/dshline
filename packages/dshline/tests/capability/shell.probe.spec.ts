@@ -1,7 +1,7 @@
 /** Public shell service and real attached-session sandbox policy, without a process provider. */
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SandboxPolicyService, { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import ShellExecutor from '@deepseek-ai/dsh-shell'
@@ -9,6 +9,7 @@ import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } 
 import { stripAnsi } from '@dshline/renderer'
 import { runShellCommand } from '../../src/shell-command.ts'
 import { ShellOutput } from '../../src/shell-output.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** Provider-neutral implementation of the published abstract service definition. */
 class ProbeShell extends ShellExecutor {
@@ -49,12 +50,12 @@ describe('shell / sandboxPolicy capability', () => {
   it('carries current session override/root through real policy and the public resolve/execute contract without logging shell events', async () => {
     const ctx = new Context()
     try {
-      await ctx.plugin(SessionStore)
+      await mountSessions(ctx)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SandboxPolicyService, { mode: 'read-only', workspaceRoot: '/deployment' })
       await ctx.plugin(ProbeShell)
-      const attached = ctx.sessions.create(SessionId('shell-policy-attached'), { meta: { cwd: '/attached' } })
-      const other = ctx.sessions.create(SessionId('shell-policy-other'), { meta: { cwd: '/other' } })
+      const attached = liveSession(ctx, SessionId('shell-policy-attached'), { meta: { cwd: '/attached' } })
+      const other = liveSession(ctx, SessionId('shell-policy-other'), { meta: { cwd: '/other' } })
       setSandboxMode(attached, 'workspace-write')
       const before = attached.snapshotEvents()
       const rows: string[] = []

@@ -22,13 +22,14 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
 import type { ApprovalOutcome, ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import { TuiSlots } from '../../src/slots.ts'
 import type { TuiOverlay } from '../../src/slots.ts'
 import { installApprovalAnswerer } from '../../src/approval.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** The agent this frontend owns in the probe. */
 const OWNED = SessionId('probe-owned')
@@ -50,10 +51,10 @@ async function mounted(): Promise<{
 }> {
   const ctx = new Context()
   await ctx.plugin(TuiSlots)
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ApprovalService, { policy: 'ask' })
-  const session = ctx.sessions.create(OWNED)
+  const session = liveSession(ctx, OWNED)
   // The real service requires an open turn: the audit pair must sit inside
   // the durable log's commit/replay boundary.
   session.append('turn/start', { turn: 1 })

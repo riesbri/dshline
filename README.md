@@ -75,7 +75,7 @@ Type `/` to discover the commands and capabilities available in the active Harne
 - `/attach <path>` — attach any file verbatim for the next prompt, as a real Harness file; `@path` remains a textual reference and `/image` remains the image gesture
 - `/sessions` — browse and resume Harness sessions
 - `/worktrees` — choose a working directory represented in your Harness session history, then a conversation there or a new one
-- `/work` — inspect workflows, subagents, and jobs
+- `/work` — inspect subagents and jobs
 - `/subagents` — browse this session's durable subagent conversations, inspect one, and continue a continuable child; also reachable with `c` from `/work`
 - `/connect` — configure providers through Harness
 - `/plugins` — browse, search, and customize the running agent's Harness preset composition

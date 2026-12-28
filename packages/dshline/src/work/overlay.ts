@@ -3,11 +3,10 @@
  *
  * It never commits rows: finished transcript output remains in the terminal's
  * native scrollback while this temporary inspection view is open. Every stage —
- * the grouped overview, a workflow and its members, one subagent, one job — is
- * an internal submode of the same frame, so inspecting a row never creates a
+ * the grouped overview, one subagent, one job — is an internal submode of the same frame, so inspecting a row never creates a
  * detached modal.
  *
- * All four stages are built from the same primitive: a flat list of rows, some
+ * All three stages are built from the same primitive: a flat list of rows, some
  * of which carry a focus identity. That is what makes a detail view a real
  * inspectable list rather than a text page with an incidental highlight, and it
  * is why the arrow keys move a visible cursor everywhere instead of scrolling
@@ -42,18 +41,13 @@ import type {
   WorkConversationTarget,
   WorkItem,
   WorkMark,
-  WorkflowMemberItem,
-  WorkflowWorkItem,
   WorkSnapshot,
   WorkInterruptResult,
 } from './model.ts'
 import {
   directConversationTarget,
-  looseSubagents,
-  memberMark,
   routeLabel,
   subagentDuration,
-  workflowMemberKey,
   workItemKey,
   workMark,
 } from './model.ts'
@@ -120,7 +114,7 @@ const GAP_MARKER = '… earlier output not retained …'
  * The vocabulary is deliberately not interchangeable. The two-cell orbit means
  * execution that is actually observed, `●` an active lifecycle whose internals
  * are not observable, `•` a background record that exists, and `◐` a record
- * that is transitioning. Terminal glyphs report a published outcome.
+ * that is transitioning.
  *
  * Every one of these is padded to the orbit's box, so a row's text starts in the
  * same column whether its mark is turning or settled.
@@ -129,9 +123,6 @@ const MARK_GLYPH: Readonly<Record<Exclude<WorkMark, 'executing'>, string>> = {
   active: '●',
   record: '•',
   stopping: '◐',
-  completed: '✓',
-  failed: '✗',
-  cancelled: '⊘',
 }
 
 /** The role each mark's glyph is painted with when its row is not focused. */
@@ -140,15 +131,11 @@ const MARK_ROLE: Readonly<Record<WorkMark, Role>> = {
   active: 'subdued',
   record: 'subdued',
   stopping: 'busy',
-  completed: 'success',
-  failed: 'error',
-  cancelled: 'warning',
 }
 
 /** Which stage of the temporary live region is on screen. */
 type Stage =
   | { readonly kind: 'list' }
-  | { readonly kind: 'workflow'; readonly subject: string }
   | { readonly kind: 'subagent'; readonly subject: string }
   | { readonly kind: 'job'; readonly subject: string }
 
@@ -163,7 +150,7 @@ export interface WorkOverlaySpec {
   /** Current read-only capability projection. */
   readonly snapshot: () => WorkSnapshot
   /** Ask Harness to interrupt one subagent, which is the only interruptible kind. */
-  readonly interruptSubagent: (item: SubagentWorkItem | WorkflowWorkItem) => WorkInterruptResult
+  readonly interruptSubagent: (item: SubagentWorkItem) => WorkInterruptResult
   /**
    * Ask Harness to stop one running Job, on a human's behalf.
    *
@@ -260,9 +247,8 @@ interface RowSegment {
  */
 export function createWorkOverlay(spec: WorkOverlaySpec): TuiOverlay {
   const viewport = new RowViewport()
-  // A STACK, not a flag: a workflow member opens the shared subagent stage, and
-  // `esc` has to return to the workflow it was reached from rather than to the
-  // overview, which is the difference between a hierarchy and two flat modes.
+  // A STACK, not a flag: `esc` returns one level, and each level keeps the cursor
+  // it was left with, which is the difference between a hierarchy and two flat modes.
   const stack: StageFrame[] = [{ stage: { kind: 'list' }, focus: new FocusRing() }]
   let closed = false
   let ticker: NodeJS.Timeout | undefined
@@ -657,7 +643,6 @@ const LOGICAL_KEY_WIDTH = 200
 /** Index every item of the projection by its selection identity. */
 function workIndex(snapshot: WorkSnapshot): Map<string, WorkItem> {
   const index = new Map<string, WorkItem>()
-  for (const item of snapshot.workflows) index.set(workItemKey(item), item)
   for (const item of snapshot.subagents) index.set(workItemKey(item), item)
   for (const item of snapshot.jobs) index.set(workItemKey(item), item)
   return index
@@ -684,41 +669,23 @@ function stageRows(
   if (stage.kind === 'list') return overviewRows(snapshot, width, tick)
   const item = index.get(stage.subject)
   if (item === undefined) return [muted('No active work to inspect.', width)]
-  if (item.source === 'workflow' && stage.kind === 'workflow') return workflowRows(item, width, tick)
-  if (item.source === 'subagent' && stage.kind === 'subagent') {
-    return subagentRows(item, snapshot.workflows, width, tick)
-  }
+  if (item.source === 'subagent' && stage.kind === 'subagent') return subagentRows(item, width, tick)
   if (item.source === 'job' && stage.kind === 'job') return jobRows(item, observation, width)
   return [muted('No active work to inspect.', width)]
 }
 
 /** Render the grouped overview: one section per Harness authority. */
 function overviewRows(snapshot: WorkSnapshot, width: number, tick: number): StageRow[] {
-  // `available` reports the two capability SEAMS. A workflow run is proved by
-  // this session's own durable records rather than by a mounted service, so an
-  // owned run is still shown if it somehow outlives them.
-  if (!snapshot.available && snapshot.workflows.length === 0) {
+  if (!snapshot.available) {
     return [muted('Jobs and subagents are not installed in this profile.', width)]
   }
-  // A workflow presents its own members, so a child one of them already shows is
-  // not repeated in the flat Subagents section. "Presents" follows the member and
-  // its open child, not the run's reported state: a run that has reported a result
-  // can still owe a member's ending. The join is Harness's own `childId`, never a
-  // name or a timing coincidence, and the same rule decides the status line's
-  // subagent count so the two can never disagree.
-  const loose = looseSubagents(snapshot)
-  if (snapshot.workflows.length === 0 && loose.length === 0 && snapshot.jobs.length === 0) {
-    return [muted('No active workflows, jobs, or subagents.', width)]
+  if (snapshot.subagents.length === 0 && snapshot.jobs.length === 0) {
+    return [muted('No active jobs or subagents.', width)]
   }
   const rows: StageRow[] = []
-  if (snapshot.workflows.length > 0) {
-    rows.push(heading('Workflows'))
-    for (const item of snapshot.workflows) rows.push(workflowOverviewRow(item, width, tick))
-  }
-  if (loose.length > 0) {
-    if (rows.length > 0) rows.push(blank())
+  if (snapshot.subagents.length > 0) {
     rows.push(heading('Subagents'))
-    for (const item of loose) rows.push(subagentOverviewRow(item, width, tick))
+    for (const item of snapshot.subagents) rows.push(subagentOverviewRow(item, width, tick))
   }
   if (snapshot.jobs.length > 0) {
     if (rows.length > 0) rows.push(blank())
@@ -726,41 +693,6 @@ function overviewRows(snapshot: WorkSnapshot, width: number, tick: number): Stag
     for (const item of snapshot.jobs) rows.push(jobOverviewRow(item, width))
   }
   return rows
-}
-
-/** How a settled workflow run or member reads as one word. */
-function outcomeWord(mark: WorkMark): string | undefined {
-  if (mark === 'completed') return 'completed'
-  if (mark === 'failed') return 'failed'
-  if (mark === 'cancelled') return 'cancelled'
-  return undefined
-}
-
-/** The counts a workflow row may truthfully claim. */
-function workflowCounts(item: WorkflowWorkItem): string {
-  const started = item.agentsStarted ?? item.members.length
-  if (item.state !== 'running') {
-    return `${String(started)} ${started === 1 ? 'agent' : 'agents'}`
-  }
-  const active = item.members.filter(member => member.outcome === undefined).length
-  // No denominator: `meta.phases` declares progress vocabulary, not how many
-  // `agent()` calls a script will make, so there is no truthful total to divide by.
-  return `${String(active)} active · ${String(started)} started`
-}
-
-/** One workflow row on the overview. */
-function workflowOverviewRow(item: WorkflowWorkItem, width: number, tick: number): StageRow {
-  const mark = workMark(item)
-  const settled = outcomeWord(mark)
-  const segments: RowSegment[] = [
-    { text: workflowCounts(item), separator: ' · ', rank: 2 },
-    { text: formatElapsed(Math.max(0, Date.now() - item.startedAt)), separator: ' ', rank: 3 },
-  ]
-  const narration = settled ?? item.phase
-  if (narration !== undefined && narration !== '') {
-    segments.unshift({ text: escapeControls(narration), separator: ' · ', rank: 4 })
-  }
-  return itemRow(item, mark, escapeControls(item.label), segments, width, tick, { kind: 'workflow', subject: workItemKey(item) })
 }
 
 /**
@@ -790,9 +722,6 @@ const CHILD_RANK = {
 /**
  * The facts a live child contributes to any row that presents it.
  *
- * Shared by the flat Subagents section and by a workflow member, because a
- * member joined to a live child is the same child: giving the two rows separate
- * builders is how one of them would quietly fall behind the other.
  * @param item - the joined subagent row.
  * @param name - the row's leading name, so the backend is not repeated as a fact.
  * @returns activity, route, and backend segments, in display order.
@@ -896,83 +825,6 @@ function itemRow(
   }
 }
 
-/** Render one workflow run: its facts, then its published members by phase. */
-function workflowRows(item: WorkflowWorkItem, width: number, tick: number): StageRow[] {
-  const mark = workMark(item)
-  const rows: StageRow[] = [
-    heading(`Workflow · ${escapeControls(item.label)}`),
-    blank(),
-  ]
-  if (item.description !== undefined && item.description !== '') {
-    rows.push(fact('description', item.description, width))
-  }
-  rows.push(fact('state', outcomeWord(mark) ?? 'running', width))
-  if (item.phase !== undefined) rows.push(fact('phase', item.phase, width))
-  if (item.log !== undefined) rows.push(fact('log', item.log, width))
-  rows.push(fact('elapsed', formatElapsed(Math.max(0, Date.now() - item.startedAt)), width))
-  rows.push(fact('agents', workflowCounts(item), width))
-  rows.push(fact('run id', item.id, width))
-  if (item.members.length === 0) {
-    rows.push(blank())
-    rows.push(muted('No members published yet.', width))
-    return rows
-  }
-  for (const group of groupMembers(item.members)) {
-    rows.push(blank())
-    // An unphased call has no heading at all, while a phase the script actually
-    // titled gets one — including a title that is the empty string. Collapsing
-    // the two would erase a distinction the record keeps.
-    if (group.phase !== undefined) rows.push(heading(escapeControls(group.phase)))
-    for (const member of group.members) rows.push(memberRow(item, member, width, tick))
-  }
-  return rows
-}
-
-/** Members grouped by their exact recorded phase, in first-appearance order. */
-function groupMembers(
-  members: readonly WorkflowMemberItem[],
-): { readonly phase?: string; readonly members: WorkflowMemberItem[] }[] {
-  const groups: { phase?: string; members: WorkflowMemberItem[] }[] = []
-  for (const member of members) {
-    const existing = groups.find(group => group.phase === member.phase)
-    if (existing !== undefined) {
-      existing.members.push(member)
-      continue
-    }
-    groups.push(member.phase === undefined ? { members: [member] } : { phase: member.phase, members: [member] })
-  }
-  return groups
-}
-
-/** One workflow member row; it opens the shared subagent stage when its child is live. */
-function memberRow(
-  workflow: WorkflowWorkItem,
-  member: WorkflowMemberItem,
-  width: number,
-  tick: number,
-): StageRow {
-  const mark = memberMark(member)
-  const child = member.subagent
-  const name = escapeControls(member.label)
-
-  // The ONE join Work makes carries the whole child presentation with it: a
-  // member whose `childId` resolves to a live child says what that child is
-  // doing and which LLM powers it, from the child's own state. A settled member
-  // holds no child at all, so it cannot keep a stale activity claim.
-  const segments = child === undefined ? [] : childSegments(child, name)
-  return {
-    kind: 'row',
-    key: workflowMemberKey(workflow, member),
-    mark: glyph(mark, tick),
-    markRole: MARK_ROLE[mark],
-    text: fitSegments(name, segments, textBudget(width, true)),
-    role: 'subdued',
-    // Only a member whose `childId` resolves to a live epoch can be opened.
-    // A settled member is a record, not a place to navigate to.
-    ...child === undefined ? {} : { open: { kind: 'subagent' as const, subject: workItemKey(child) } },
-  }
-}
-
 /**
  * Render one subagent, ordered by what a person asks first.
  *
@@ -988,7 +840,6 @@ function memberRow(
  */
 function subagentRows(
   item: SubagentWorkItem,
-  workflows: readonly WorkflowWorkItem[],
   width: number,
   tick: number,
 ): StageRow[] {
@@ -1034,13 +885,6 @@ function subagentRows(
   rows.push(fact(duration.kind === 'active' ? 'active time' : 'elapsed', formatElapsed(duration.ms), width))
   if (item.tokens !== undefined) rows.push(fact('tokens', formatTokens(item.tokens), width))
   if (item.mode !== undefined) rows.push(fact('mode', item.mode, width))
-  const membership = findMembership(item.id, workflows)
-  if (membership !== undefined) {
-    rows.push(blank())
-    rows.push(fact('workflow', membership.workflow.label, width))
-    if (membership.member.phase !== undefined) rows.push(fact('phase', membership.member.phase, width))
-    rows.push(fact('member', membership.member.label, width))
-  }
   rows.push(blank())
   if (item.interruptible) rows.push(fact('interrupt', 'available', width))
   rows.push(fact(item.local ? 'session' : 'execution', item.id, width))
@@ -1059,19 +903,6 @@ function subagentRows(
   rows.push(fact('run id', item.runId, width))
   rows.push(fact('local agent', item.local ? 'yes' : 'no', width))
   return rows
-}
-
-/** The owned workflow membership of one child session, when one is authoritative. */
-function findMembership(
-  childId: string,
-  workflows: readonly WorkflowWorkItem[],
-): { readonly workflow: WorkflowWorkItem; readonly member: WorkflowMemberItem } | undefined {
-  for (const workflow of workflows) {
-    for (const member of workflow.members) {
-      if (member.childId === childId) return { workflow, member }
-    }
-  }
-  return undefined
 }
 
 /**
@@ -1447,25 +1278,15 @@ function compactFallback(
     const failed = noticeRow(notice, columns)
     if (failed !== undefined) return [failed]
   }
-  const workflows = snapshot.workflows.length
-  // The same presentation corpus the framed overview draws, not the raw
-  // authority array: a member a workflow presents is already counted as that
-  // workflow, and counting the full `snapshot.subagents` here would report one
-  // Harness child as two pieces of work in a frame too small to show either row.
-  const subagents = looseSubagents(snapshot).length
+  const subagents = snapshot.subagents.length
   const jobs = snapshot.jobs.length
   const counts = [
-    ...workflows === 0 ? [] : [`${String(workflows)} ${workflows === 1 ? 'workflow' : 'workflows'}`],
     `${String(subagents)} ${subagents === 1 ? 'subagent' : 'subagents'}`,
     `${String(jobs)} ${jobs === 1 ? 'job' : 'jobs'}`,
   ].join(' · ')
-  // `available` reports the two capability SEAMS; a workflow run is proved by
-  // this session's own durable records instead. Seam absence may not deny an
-  // owned workflow this compact frame is too small to list, so this mirrors the
-  // framed guard and names the missing seams only when no workflow exists.
-  const phrase = !snapshot.available && workflows === 0
+  const phrase = !snapshot.available
     ? 'Jobs/subagents unavailable'
-    : jobs === 0 && subagents === 0 && workflows === 0
+    : jobs === 0 && subagents === 0
       ? 'No active work'
       : counts
   // `compactRows` is the shared whole-phrase ladder: it appends ` · esc close`,

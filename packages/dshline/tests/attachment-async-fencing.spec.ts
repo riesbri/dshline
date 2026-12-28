@@ -130,7 +130,7 @@ async function mount(
   } as unknown as Window
 
   ctx.provide('sessionProjections', {
-    snapshot: () => ({ asOfSeq: 0, values: {} }),
+    getProjections: () => ({ asOfSeq: 0, values: {} }),
     onChanged: () => () => {},
   } as never)
   // An empty registry: `execute` resolving `undefined` is how Harness says it

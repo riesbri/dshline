@@ -2,8 +2,8 @@
  * The subagent-model authorization editor's state and semantics.
  *
  * Harness owns the authority: the `subagent-model-selection` Host setting is
- * the durable authorization document, and a Session's recorded policy is the
- * per-Session fact. Nothing here writes a Session or routes a child. This
+ * the durable authorization document, read at each delegation and recorded in no
+ * Session. Nothing here writes a Session or routes a child. This
  * module only stages a draft against the Host setting and decides what a row
  * on screen means.
  *
@@ -52,9 +52,9 @@ export interface SubagentModelRoute {
 
 /** The resolved value of the Host-owned `subagent-model-selection` section. */
 export interface SubagentModelSelectionValue {
-  /** Whether newly composed top-level Sessions receive model selection. */
+  /** Whether a delegation may name a child route from `allowedModels`. */
   readonly enabled: boolean
-  /** Exact child routes those Sessions may select explicitly. */
+  /** Exact child routes a delegation may select explicitly. */
   readonly allowedModels: readonly SubagentModelRoute[]
 }
 

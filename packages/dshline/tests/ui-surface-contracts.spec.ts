@@ -77,7 +77,6 @@ describe('whole action hints', () => {
     const overlay = createWorkOverlay({
       snapshot: () => ({
         available: true,
-        workflows: [],
         subagents: [],
         jobs: [{ id: 'bash-1', source: 'job', kind: 'bash', label: 'pnpm test', state: 'running', startedAt: 0, ownership: 'this-session' }],
       }) as never,
@@ -379,7 +378,7 @@ describe('physical geometry', () => {
       sessionPresetId: 'standard',
       blank: true,
       browsing: { kind: 'rows', presetId: 'standard', tree: { kind: 'parsed', rows: Array.from({ length: 20 }, (_unused, index) => row(`row-${String(index)}`)) } },
-      host: { subagentProviders: undefined },
+      host: { hasSubagentProvider: undefined },
     } as never
     const overlay = createPluginsOverlay({
       state: () => state,
@@ -570,7 +569,7 @@ describe('control reads the current query, not the last frame', () => {
       sessionPresetId: 'standard',
       blank: true,
       browsing: { kind: 'rows', presetId: 'standard', tree: { kind: 'parsed', rows } },
-      host: { subagentProviders: undefined },
+      host: { hasSubagentProvider: undefined },
     } as never
   }
 

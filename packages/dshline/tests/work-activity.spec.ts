@@ -192,13 +192,13 @@ function publishFrame(child: Agent, frame: AssistantStreamFrame): void {
  * @returns the narrow registry face `HarnessWork` consumes, plus the keys it asked for.
  */
 function projectionRegistry(cuts: Record<string, ProjectionSnapshot['values']>): {
-  projections: { snapshot: (session: Session, keys?: readonly string[]) => ProjectionSnapshot }
+  projections: { getProjections: (session: Session, keys?: readonly string[]) => ProjectionSnapshot }
   keysAsked: () => readonly (readonly string[] | undefined)[]
 } {
   const keysAsked: (readonly string[] | undefined)[] = []
   return {
     projections: {
-      snapshot: (session, keys) => {
+      getProjections: (session, keys) => {
         keysAsked.push(keys)
         return { asOfSeq: 7 as ProjectionSnapshot['asOfSeq'], values: cuts[String(session.id)] ?? {} }
       },
@@ -212,7 +212,7 @@ function harness(
   rootCtx: Context,
   views: Record<string, ToolCallView>,
   registry: Map<string, Agent>,
-  projections?: { snapshot: (session: Session, keys?: readonly string[]) => ProjectionSnapshot },
+  projections?: { getProjections: (session: Session, keys?: readonly string[]) => ProjectionSnapshot },
 ): {
   work: HarnessWork
   start: (info: { runId: string; provider: string; id: string; local: boolean }) => void

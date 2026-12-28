@@ -53,7 +53,7 @@ export type PluginsState =
     readonly kind: 'ready'
     readonly capabilities: PluginsCapabilities
     readonly presets: readonly PresetRow[]
-    readonly defaultId: string
+    readonly defaultId: string | undefined
     readonly sessionPresetId: string | undefined
     readonly blank: boolean
     readonly browsing: BrowsedComposition
@@ -175,6 +175,9 @@ export class PluginsCatalog {
       Promise.resolve(agentPresets.composedPreset(this.spec.agentCtx) ?? opening.presetId),
     ])
     const browsingId = this.browsingOverride ?? sessionPresetId ?? defaultId
+    if (browsingId === undefined) {
+      return { kind: 'unavailable', message: 'this profile configures no default agent preset' }
+    }
     const target = presets.find(preset => preset.id === browsingId)
     const browsing = await this.readComposition(agentPresets, browsingId, target)
     return {

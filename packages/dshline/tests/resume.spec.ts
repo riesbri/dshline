@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { stripAnsi } from '@dshline/renderer'
 import { isTranscriptEvent, resumeBanner, transcriptEvents } from '../src/resume.ts'
 import { projectEvent } from '../src/transcript.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /**
  * A log event with just the fields the replay rule reads.
@@ -111,8 +111,8 @@ describe('a resumed V3 transcript, over a real Session log', () => {
     // it; dshline only decides what a person sees, and a standing instruction
     // block is not part of the conversation they had.
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    const target: Session = ctx.sessions.create()
+    await mountSessions(ctx)
+    const target: Session = liveSession(ctx)
 
     const head = target.append('system/message', {
       turn: 1,

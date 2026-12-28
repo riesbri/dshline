@@ -358,7 +358,7 @@ function hostOf(state: PluginsState): HostCapabilities {
   // row that actually declares a provider. "Nothing readable" is the correct
   // answer for a reading that carries no registry facts.
   const host = state.kind === 'ready' ? state.host : undefined
-  return host ?? { subagentProviders: undefined }
+  return host ?? { hasSubagentProvider: undefined }
 }
 
 /**
@@ -372,7 +372,7 @@ function headerRows(state: PluginsState, inner: number): string[] {
   if (state.kind !== 'ready') return []
   const browsingId = state.browsing.presetId
   const browsingName = presetName(state, browsingId)
-  const defaultName = presetName(state, state.defaultId)
+  const defaultName = state.defaultId === undefined ? 'none' : presetName(state, state.defaultId)
   const left = `Preset: ${browsingName}`
   const right = `default: ${defaultName}`
   const gap = Math.max(1, inner - displayWidth(left) - displayWidth(right))

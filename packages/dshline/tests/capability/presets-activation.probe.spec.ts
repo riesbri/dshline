@@ -1,18 +1,11 @@
 /**
  * Capability probe: dshline's own shipped preset declarations, activated.
  *
- * The first version of this migration hand-authored `standard` from the
- * previous generation's file and shipped it without mounting it. The published
- * consumer boot found the consequence: `tool-workflow` sat forever waiting for
- * `workflowEngine`, because the delegation group isolated a realm the preset
- * never filled. No typecheck and no unit test noticed, because a composition
- * that is merely *incomplete* is perfectly valid YAML.
- *
- * So this file mounts the real declarations this bundle ships, through the real
- * `@deepseek-ai/dsh-agent-preset-registry`, and asserts they activate. It is
- * deliberately not a static YAML check: a `grep` for `workflow-ptc` passes on
- * the broken preset too, and only a real mount tells you the realm it belongs
- * to is actually populated.
+ * A composition that is merely incomplete, or that names an option Harness
+ * dropped, is perfectly valid YAML, so neither a typecheck nor a unit test
+ * notices one. This file therefore mounts the real declarations this bundle
+ * ships through the real `@deepseek-ai/dsh-agent-preset-registry` and asserts
+ * they activate, beside the few facts a mount cannot show.
  *
  * @module
  */
@@ -24,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { parse } from 'yaml'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
 import AgentPreset from '@deepseek-ai/dsh-agent-preset'
@@ -78,6 +72,7 @@ function rowsOf(preset: PresetDefinition, into: { id: string; name: string; grou
  */
 async function activated(preset: PresetDefinition): Promise<Context> {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   ctx.provide('loader', {} as never)
   ctx.baseUrl = `${pathToFileURL(tmpdir()).href}/`
@@ -103,25 +98,25 @@ describe('shipped preset declarations activate', () => {
     expect(entryListProblem(preset.plugins)).toBeUndefined()
   })
 
-  it('fills the workflowEngine realm its own workflow tool waits on', async () => {
-    const preset = declaration('../../presets/standard.patch.yml')
-    const delegation = preset.plugins.find(row => row.id === 'delegation')
-    expect(delegation, 'the delegation group is what isolates workflowEngine').toBeDefined()
-    expect(delegation?.group).toBe(true)
-    const isolate = (delegation?.isolate ?? {}) as Record<string, boolean>
-    expect(isolate['workflowEngine']).toBe(true)
+  it.each(['standard', 'minimal'])('names no prompt variable Harness does not register in %s', id => {
+    // An unknown variable is not cosmetic: prompt assembly throws on it, so
+    // EVERY model request of the session fails. `{{cwd}}` was a built-in once,
+    // and a declaration that kept it mounted cleanly and could not send a turn.
+    const text = JSON.stringify(declaration(`../../presets/${id}.patch.yml`).plugins)
+    expect([...new Set(text.match(/\{\{\w+\}\}/gu))]).toEqual(['{{model}}'])
+  })
 
-    // THE regression. `tool-workflow` resolves `workflowEngine` from inside this
-    // realm, so a realm with a consumer and no provider leaves the tool pending
-    // forever and the preset never finishes activating. The provider has to be a
-    // CHILD of the same group, not merely present somewhere in the file.
-    const children = (Array.isArray(delegation?.config) ? delegation?.config : []) as { id?: string; name: string }[]
-    const provider = children.find(row => row.id === 'workflow-ptc')
-    expect(
-      provider?.name,
-      'the delegation group must carry its own workflowEngine provider, or tool-workflow stays pending',
-    ).toBe('@deepseek-ai/dsh-workflow-ptc')
-    expect(children.find(row => row.id === 'tool-workflow')?.name).toBe('@deepseek-ai/dsh-tool-workflow')
+  it('states delegation options the adopted tool reads, and none it dropped', () => {
+    // The tool ignores an unknown key, so a renamed option fails silently: the
+    // model simply loses the ability to choose a child route.
+    const rows = declaration('../../presets/standard.patch.yml').plugins
+    const delegation = rows.filter(row => row.name === '@deepseek-ai/dsh-tool-subagent')
+    const known = ['provider', 'toolName', 'modelSelection', 'modelDiscovery', 'maxDepth']
+    for (const row of delegation) {
+      for (const key of Object.keys((row.config ?? {}) as object)) expect(known, `${String(row.id)}.${key}`).toContain(key)
+    }
+    expect(delegation.find(row => row.id === 'tool-subagent')?.config)
+      .toMatchObject({ modelSelection: true, modelDiscovery: true })
   })
 
   it('keeps the capabilities the previous terminal standard provided', () => {
@@ -143,8 +138,6 @@ describe('shipped preset declarations activate', () => {
       '@deepseek-ai/dsh-compaction-basic',
       '@deepseek-ai/dsh-command-compact',
       '@deepseek-ai/dsh-tool-subagent',
-      '@deepseek-ai/dsh-workflow-ptc',
-      '@deepseek-ai/dsh-tool-workflow',
       '@deepseek-ai/dsh-tool-ask-user',
       '@deepseek-ai/dsh-tool-todo',
       '@deepseek-ai/dsh-tool-web',
@@ -166,10 +159,9 @@ describe('shipped preset declarations activate', () => {
     // row so a profile can enable one without editing the other.
     const byName = new Map(rows.map(row => [row.name, row.id]))
     expect(byName.get('@deepseek-ai/dsh-plugin-manager/tools')).toBe('tool-plugin-manager')
-    const codex = preset.plugins.find(row => row.id === 'delegation')
-    const delegationRows = (Array.isArray(codex?.config) ? codex?.config : []) as { id?: string }[]
-    expect(delegationRows.map(row => row.id)).toContain('tool-subagent-codex')
-    expect(delegationRows.map(row => row.id)).toContain('tool-subagent-claude-code')
+    for (const id of ['tool-subagent-codex', 'tool-subagent-claude-code']) {
+      expect(rows.find(row => row.id === id)?.name, id).toBe('@deepseek-ai/dsh-tool-subagent')
+    }
   })
 
   it('registers standard on the real registry without a broken diagnostic', async () => {
@@ -305,7 +297,7 @@ describe('shipped standard: the harness-authoring skill provider', () => {
     // separate decision this feature explicitly does not take. Note the
     // direction of the relationship: `tool-cordis` does not load these skills —
     // `skill-filesystem` discovers them and `tool-skill` loads them. Creator
-    // mounts `tool-cordis` because ITS workflow needs that capability.
+    // mounts `tool-cordis` because ITS authoring flow needs that capability.
     const rows = rowsOf(declaration('../../presets/standard.patch.yml'))
     expect(rows.map(row => row.name)).not.toContain('@deepseek-ai/dsh-tool-cordis')
     expect(rows.map(row => row.id)).not.toContain('tool-cordis')

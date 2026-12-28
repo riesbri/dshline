@@ -42,7 +42,7 @@ import { promptText } from '../prompt.ts'
 import type { ConnectActionOutcome } from './actions.ts'
 import { isSettingsConflict, messageOf } from './catalog.ts'
 import type { ConnectSeams, LlmModelDiscoveryRequestRead, SettingsPathOp } from './harness.ts'
-import { normalizeApiKey } from '@deepseek-ai/dsh-llm'
+import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import type { ConnectNewRouteTarget, ConnectProviderRow } from './model.ts'
 import { derivedCredentialRef, newRouteIdProblem } from './model.ts'
 import {

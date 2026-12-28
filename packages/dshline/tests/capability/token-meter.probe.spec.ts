@@ -21,20 +21,21 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import { contextReading, ContextSurveyor } from '../../src/context/model.ts'
 import { SessionProjectionObserver } from '../../src/projections/observer.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** Mount the real meter over the real store and registry. */
 async function harness(): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(TokenMeter)
-  return { ctx, session: ctx.sessions.create() }
+  return { ctx, session: liveSession(ctx) }
 }
 
 /** One user prompt on the surface. */

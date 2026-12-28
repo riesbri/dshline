@@ -2,5 +2,5 @@
 # as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-docs --write docs/usage.md
-usage.md: 01c39e01445e01e326c5ede1086872ab6c3cf958
-usage.zh.md: 99ec730ed92e2d971e38433325dd9459b25c48fb
+usage.md: 820a09de9b1c70af42c8f8378011842fb5c76e51
+usage.zh.md: 66e5872e98d8f4742c7fcdf2af62540bdf1b647e

@@ -323,7 +323,7 @@ describe('Work keeps a job roster active-only', () => {
     expect(after).not.toContain('Job · pnpm test')
     expect(after).not.toContain('No active work to inspect')
     // Back on the live overview, whose own empty wording is its own sentence.
-    expect(after).toContain('No active workflows, jobs, or subagents.')
+    expect(after).toContain('No active jobs or subagents.')
     // And nothing local kept the dead job reachable.
     expect(work.snapshot().jobs).toEqual([])
     work.dispose()
@@ -926,7 +926,7 @@ describe('a human job stop is armed against a job identity', () => {
   } {
     const stopped: string[] = []
     const snapshot: WorkSnapshot = {
-      available: true, workflows: [], subagents: [], jobs: jobs(),
+      available: true, subagents: [], jobs: jobs(),
     }
     const overlay = createWorkOverlay({
       snapshot: () => snapshot,
@@ -1035,7 +1035,7 @@ describe('a human job stop is armed against a job identity', () => {
     let items: JobWorkItem[] = [running('bash-1', 'pnpm test')]
     const stopped: string[] = []
     const snapshot = (): WorkSnapshot => ({
-      available: true, workflows: [], subagents: [], jobs: items,
+      available: true, subagents: [], jobs: items,
     })
     const overlay = createWorkOverlay({
       snapshot,
@@ -1060,7 +1060,7 @@ describe('a human job stop is armed against a job identity', () => {
 
   it('says a stop was requested rather than stopped, and reports failure honestly', () => {
     const failed = createWorkOverlay({
-      snapshot: () => ({ available: true, workflows: [], subagents: [], jobs: [running('bash-1', 'pnpm test')] }),
+      snapshot: () => ({ available: true, subagents: [], jobs: [running('bash-1', 'pnpm test')] }),
       interruptSubagent: () => ({ kind: 'unsupported', message: 'no' }),
       stopJob: () => ({ kind: 'failed', message: 'Stop failed: producer refused to cancel' }),
       close: () => {},

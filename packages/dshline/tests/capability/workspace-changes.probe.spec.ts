@@ -37,7 +37,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
@@ -45,6 +45,7 @@ import { ToolCallId, createToolResultMessage } from '@deepseek-ai/dsh-llm'
 import * as WorkspaceChangesPlugin from '@deepseek-ai/dsh-workspace-changes'
 import type { WorkspaceChangesSummary } from '@deepseek-ai/dsh-workspace-changes/types'
 import { WorkspaceChangesAdapter } from '../../src/turns/changes.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** How many lines the plugin writes into the repository for this probe. */
 const ADDED_LINES = 3
@@ -85,13 +86,13 @@ async function repository(): Promise<string> {
  */
 async function harness(cwd: string): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem, { cwd })
   // Only the one bound this probe exercises. The rest are upstream's shipped
   // defaults, applied by the plugin's own validation at load.
   await ctx.plugin(WorkspaceChangesPlugin, { maxFiles: 2 } as never)
-  return { ctx, session: ctx.sessions.create(SessionId('ws-changes-probe'), { meta: { cwd } }) }
+  return { ctx, session: liveSession(ctx, SessionId('ws-changes-probe'), { meta: { cwd } }) }
 }
 
 /**

@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
@@ -36,6 +36,7 @@ import type { TurnReading } from '../src/turns/model.ts'
 import { filterTurns, neighbourSeq, turnLabel } from '../src/turns/model.ts'
 import { createTurnInspectionOverlay, createTurnsOverlay } from '../src/turns/overlay.ts'
 import { createTurnsPresenter } from '../src/turns/presenter.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /** A turn entry with a branded seq, so fixtures match the authoritative shape. */
 function entry(turn: number, seq: number, prompt = '', response = ''): TurnOutlineEntry {
@@ -74,10 +75,10 @@ async function harness(withOutline: boolean): Promise<{
   observer: SessionProjectionObserver
 }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   if (withOutline) await ctx.plugin(SessionTurnOutlinePlugin)
-  const session = ctx.sessions.create()
+  const session = liveSession(ctx)
   const observer = new SessionProjectionObserver({ registry: ctx.sessionProjections, session, invalidate: () => {} })
   return { ctx, session, observer }
 }

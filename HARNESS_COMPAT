@@ -38,12 +38,12 @@
 # behavior, the reasoning, and the removal condition are written down. This
 # file holds no second copy of them.
 
-# Reconfirmed against 0.2.2-rc.5 at 9c2670d3bce5275e0d1610272958121af87787bb.
+# Reconfirmed against 0.4.0-rc.1 at a27af8b2726eccfcbdbffc1c79b5100248bb81bc.
 # subagent-codex/src/run.ts:261 still forwards child stderr with
 # writeFileSync(process.stderr.fd, bytes), not a Host-owned diagnostic sink.
-shim packages/dshline/src/stderr.ts 0.2.2-rc.5
+shim packages/dshline/src/stderr.ts 0.4.0-rc.1
 
-# At the same revision, subprocess-local/src/output.ts:261-271 independently
-# decodes retained byte slices; bash-local/src/index.ts:343-346 advances its
+# At the same revision, subprocess-local/src/output.ts:254-263 independently
+# decodes retained byte slices; bash-local/src/index.ts:348-351 advances its
 # cursor through incomplete UTF-8. Both behaviors remain, so retain the adapter.
-shim packages/dshline/src/shell-output.ts 0.2.2-rc.5
+shim packages/dshline/src/shell-output.ts 0.4.0-rc.1

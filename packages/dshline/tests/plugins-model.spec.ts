@@ -91,9 +91,9 @@ describe('search: composition rows', () => {
       depth: 1,
     }),
     row({
-      path: ['tool-workflow'],
-      id: 'tool-workflow',
-      name: '@deepseek-ai/dsh-tool-workflow',
+      path: ['tool-schedule'],
+      id: 'tool-schedule',
+      name: '@deepseek-ai/dsh-tool-schedule',
     }),
   ]
 
@@ -108,8 +108,8 @@ describe('search: composition rows', () => {
     expect(filterCompositionRows(ROWS, 'subagent').map(r => r.id)).toEqual(['tool-subagent-codex'])
   })
 
-  it('matches "workflow" and "bash" as the spec examples require', () => {
-    expect(filterCompositionRows(ROWS, 'workflow').map(r => r.id)).toEqual(['tool-workflow'])
+  it('matches "schedule" and "bash" as the spec examples require', () => {
+    expect(filterCompositionRows(ROWS, 'schedule').map(r => r.id)).toEqual(['tool-schedule'])
     expect(filterCompositionRows(ROWS, 'bash').map(r => r.id)).toEqual(['tool-bash'])
   })
 
@@ -123,14 +123,14 @@ describe('search: composition rows', () => {
 
   it('still matches an id-less row by name alone', () => {
     const idless = row({
-      locator: { steps: [{ index: 5, name: '@deepseek-ai/dsh-tool-workflow', id: undefined }] },
-      path: ['@deepseek-ai/dsh-tool-workflow'],
+      locator: { steps: [{ index: 5, name: '@deepseek-ai/dsh-tool-schedule', id: undefined }] },
+      path: ['@deepseek-ai/dsh-tool-schedule'],
       id: undefined,
-      name: '@deepseek-ai/dsh-tool-workflow',
+      name: '@deepseek-ai/dsh-tool-schedule',
     })
-    expect(matchesCompositionRow(idless, 'workflow')).toBe(true)
-    expect(filterCompositionRows([...ROWS, idless], 'workflow').map(r => r.name)).toContain(
-      '@deepseek-ai/dsh-tool-workflow',
+    expect(matchesCompositionRow(idless, 'schedule')).toBe(true)
+    expect(filterCompositionRows([...ROWS, idless], 'schedule').map(r => r.name)).toContain(
+      '@deepseek-ai/dsh-tool-schedule',
     )
   })
 })

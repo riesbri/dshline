@@ -13,10 +13,14 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId, snapshotSessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionTitleObservationResult } from '@deepseek-ai/dsh-session-query'
 import { SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import { SessionCatalog, TITLE_BATCH_SIZE } from '../src/sessions/catalog.ts'
 
 /** Let real filesystem and service microtasks settle without a timing threshold. */
@@ -76,27 +80,23 @@ async function seed(root: string, count: number): Promise<void> {
   const ctx = new Context()
   try {
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(JsonlPersistence, { root })
     for (let index = 0; index < count; index += 1) {
-      const session = ctx.sessions.create(SessionId(`real-${String(index)}`), { meta: { cwd: root } })
+      const session = await createLiveSession(ctx, { id: SessionId(`real-${String(index)}`), meta: { cwd: root } })
       const message = session.append('user/message', createUserMessage({
         content: [{ type: 'text', text: `benchmark prompt ${String(index)}` }],
         source: { kind: 'user' },
       }), { surfaceOp: 'append' })
-      const title = session.append('session/title', {
+      session.append('session/title', {
         title: `Real title ${String(index)}`,
         messageSeqs: [message.seq],
         source: { kind: 'fallback' },
       })
-      const handle = await ctx.sessionPersistence.create(session.header, {
-        inheritedEventCount: session.inheritedEventCount,
-      })
-      try {
-        await handle.append([snapshotSessionEvent(message), snapshotSessionEvent(title)])
-        await handle.flush()
-      } finally {
-        await handle.close()
-      }
+      // The persisted data provider owns the write handle now, so the append is
+      // already routed; the flush only makes it durable before this context goes.
+      await ctx.sessions.flush(session)
     }
   } finally {
     await ctx.fiber.dispose()
@@ -116,11 +116,13 @@ describe('Sessions over real pinned JSONL persistence', () => {
     const ctx = new Context()
     try {
       await ctx.plugin(SessionStore)
+      await ctx.plugin(PersistedSessionDataService)
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(JsonlPersistence, { root })
       await ctx.plugin(GatedQuery)
       const query = ctx.sessionQuery as GatedQuery
       query.openTitles()
-      const live = ctx.sessions.create(SessionId('live-title-contract'), { meta: { cwd: root } })
+      const live = await createLiveSession(ctx, { id: SessionId('live-title-contract'), meta: { cwd: root } })
       const cold = SessionId('real-0')
       const error = new Error('injected persistence failure')
       if (failure === 'corrupt') error.name = 'SessionPersistenceCorruptionError'
@@ -153,6 +155,8 @@ describe('Sessions over real pinned JSONL persistence', () => {
     const ctx = new Context()
     try {
       await ctx.plugin(SessionStore)
+      await ctx.plugin(PersistedSessionDataService)
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(JsonlPersistence, { root })
       await ctx.plugin(GatedQuery)
       const query = ctx.sessionQuery as GatedQuery

@@ -58,7 +58,7 @@ import type { SkillView } from '../../src/skills/model.ts'
 const JS_EXPR_TAG = { tag: 'tag:yaml.org,2002:js', resolve: (source: string) => source }
 
 /** The explicit skill catalog the adopted `@deepseek-ai/dsh-agent-preset` ships. */
-const PACKAGED_SKILLS = ['dsh-doc'] as const
+const PACKAGED_SKILLS = ['dsh-doc', 'dsh-upgrade-plugin'] as const
 
 /**
  * The `config` block the shipped `standard` declaration puts on one named row.

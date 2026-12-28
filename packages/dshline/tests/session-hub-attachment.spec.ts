@@ -90,7 +90,7 @@ async function fixture(options: {
   ctx.provide('commands', harnessCommands as never)
   ctx.provide('userQuestions', {} as never)
   ctx.provide('sessionProjections', {
-    snapshot: () => {
+    getProjections: () => {
       if (options.stats === false) return { asOfSeq: 0, values: { turnOutline: [] } }
       if (options.outline === false) return { asOfSeq: 0, values: {} }
       return CUT

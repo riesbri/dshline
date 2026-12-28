@@ -28,12 +28,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AssistantStreamAccumulator, createMessage } from '@deepseek-ai/dsh-llm'
 import type { AssistantStreamRecord, StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as SessionStatsPlugin from '@deepseek-ai/dsh-session-stats'
 import { isMeasured, sessionPerformance } from '../../src/performance.ts'
 import { SessionProjectionObserver } from '../../src/projections/observer.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** Milliseconds a step's first token lands after its start, in the log below. */
 const FIRST_TOKEN_MS = 800
@@ -58,10 +58,10 @@ afterEach(() => {
  */
 async function harness(withStats: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   if (withStats) await ctx.plugin(SessionStatsPlugin)
-  return { ctx, session: ctx.sessions.create() }
+  return { ctx, session: liveSession(ctx) }
 }
 
 /**

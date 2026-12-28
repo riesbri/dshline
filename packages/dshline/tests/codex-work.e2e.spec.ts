@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { createInboxStub, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createScope, scopeTarget, type Scope } from '@deepseek-ai/dsh-scope'
 import SubagentRuntime, { type SubagentActivation, SubagentRunId } from '@deepseek-ai/dsh-subagent'
 import * as Codex from '@deepseek-ai/dsh-subagent-codex'
@@ -18,6 +18,7 @@ import { stripAnsi } from '@dshline/renderer'
 import { createHarnessWork } from '../src/work/index.ts'
 import { createWorkOverlay } from '../src/work/overlay.ts'
 import type { WorkSnapshot } from '../src/work/model.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /** Directory selection for the temporary workspace; no parent model is driven. */
 class AcceptanceWorkingDirectory extends Service {
@@ -32,7 +33,7 @@ class AcceptanceWorkingDirectory extends Service {
 
 /** Fully typed, non-driving parent over the real host-owned Session lifecycle. */
 function acceptanceParent(ctx: Context, id: SessionId, cwd: string): Agent {
-  const session = ctx.sessions.create(id, { meta: { cwd } })
+  const session = liveSession(ctx, id, { meta: { cwd } })
   const inbox = createInboxStub()
   return {
     id: session.id, session, ctx, options: {}, status: 'idle', inbox,
@@ -98,7 +99,7 @@ describe.skipIf(!runRealCodex)('real Codex through generic Harness Work', () => 
     let work: ReturnType<typeof createHarnessWork> | undefined
     let activeAtStart: WorkSnapshot | undefined
     try {
-      await ctx.plugin(SessionStore)
+      await mountSessions(ctx)
       await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
       await ctx.plugin(AcceptanceWorkingDirectory)
@@ -117,12 +118,12 @@ describe.skipIf(!runRealCodex)('real Codex through generic Harness Work', () => 
       const parent = acceptanceParent(ctx, SessionId('dshline-codex-parent'), workspace)
       parentScope = createScope(ctx, parent)
       Object.assign(parent, { ctx: parentScope.ctx })
-      await ctx.agents.register(parent)
+      await registerTestAgent(ctx, parent)
       expect(ctx.agents.get(parent.id)).toBe(parent)
       const other = acceptanceParent(ctx, SessionId('dshline-other-parent'), workspace)
       otherScope = createScope(ctx, other)
       Object.assign(other, { ctx: otherScope.ctx })
-      await ctx.agents.register(other)
+      await registerTestAgent(ctx, other)
       expect(ctx.agents.get(other.id)).toBe(other)
       const starts: Array<{ readonly runId: string; readonly provider: string }> = []
       const ends: Array<{ readonly runId: string; readonly provider: string }> = []

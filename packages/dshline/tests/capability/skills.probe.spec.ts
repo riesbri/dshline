@@ -20,26 +20,24 @@
  * not part of the contract dshline consumes, and `ctx.skills.register()` plus
  * an ordinary provider exercise the same registry paths.
  */
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
-import { provideWorkingDirectoryFixture, unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture, unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type Session, SessionId } from '@deepseek-ai/dsh-session'
 // `dsh-tools` requires it; the `skill` tool cannot register without it.
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import type { SkillCandidate, SkillProvider, SkillProviderControl } from '@deepseek-ai/dsh-skill'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as toolSkill from '@deepseek-ai/dsh-tool-skill'
 import { stripAnsi } from '@dshline/renderer'
 import { ToolCards } from '../../src/cards.ts'
 import type { CardDetail } from '../../src/cards.ts'
+import { detachedSession } from '../sessions.ts'
 
 /** The workspace every lookup below is made for. */
 const CWD = '/work/project'
@@ -97,7 +95,7 @@ function agentFor(cwd: string): Agent {
   // A FRESH ROOT: no seed at all, so no inherited prefix and no
   // `session/end-seed` marker. `isSeeded` is lineage, not "was history
   // supplied" — this session has neither.
-  const session = Session.create(id, undefined, {
+  const session = detachedSession(id, {
     version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd, isSeeded: false,
   })
   return {
@@ -127,10 +125,8 @@ function agentFor(cwd: string): Agent {
  */
 async function consumer(): Promise<{ ctx: Context; agent: Agent }> {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(AgentRegistry)
+  // Includes the native tool registry: lookups throw while no root is mounted.
+  await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(SkillRegistry)
   // The adopted consumer resolves the effective execution directory rather
   // than reading the original Session header directly. Use Harness's own

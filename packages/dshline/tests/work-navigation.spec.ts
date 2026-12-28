@@ -14,8 +14,6 @@ import type {
   JobWorkItem,
   SubagentWorkItem,
   WorkConversationTarget,
-  WorkflowMemberItem,
-  WorkflowWorkItem,
   WorkInterruptResult,
   WorkSnapshot,
 } from '../src/work/model.ts'
@@ -33,7 +31,7 @@ const INTERRUPT_REQUESTED: WorkInterruptResult = { kind: 'requested', message: '
 const STOP_REQUESTED: WorkInterruptResult = { kind: 'requested', message: 'Stop requested.' }
 
 /** A no-work projection tests extend. */
-const EMPTY: WorkSnapshot = { available: true, workflows: [], subagents: [], jobs: [] }
+const EMPTY: WorkSnapshot = { available: true, subagents: [], jobs: [] }
 
 /** A live subagent epoch. */
 function subagentItem(overrides: Partial<SubagentWorkItem> = {}): SubagentWorkItem {
@@ -51,19 +49,6 @@ function jobItem(overrides: Partial<JobWorkItem> = {}): JobWorkItem {
     id: 'bash-1', source: 'job', kind: 'bash', label: 'pnpm test', state: 'running',
     startedAt: Date.now(), ownership: 'this-session', detail: 'exit code pending', ...overrides,
   }
-}
-
-/** A workflow row. */
-function workflowItem(overrides: Partial<WorkflowWorkItem> = {}): WorkflowWorkItem {
-  return {
-    id: 'run-1', source: 'workflow', label: 'repo-audit', startedAt: Date.now(),
-    state: 'running', members: [], interruptible: false, ...overrides,
-  }
-}
-
-/** A published workflow member. */
-function memberItem(overrides: Partial<WorkflowMemberItem> = {}): WorkflowMemberItem {
-  return { seq: 1, label: 'architecture', childId: 'child-1', ...overrides }
 }
 
 /** One overlay plus a reader for the row the cursor is on. */
@@ -150,19 +135,6 @@ describe('Work detail-row navigation', () => {
     expect(app.cursor()).toBe('job id  bash-1')
   })
 
-  it('moves the visible cursor through a workflow detail with the arrows', () => {
-    const app = driver(() => ({
-      ...EMPTY,
-      workflows: [workflowItem({ description: 'Audit Work architecture', members: [memberItem()] })],
-    }))
-    app.press('enter')
-    expect(app.cursor()).toBe('description  Audit Work architecture')
-    app.press('down')
-    expect(app.cursor()).toBe('state  running')
-    app.press('end')
-    expect(app.cursor()).toBe('●  architecture')
-  })
-
   it('wraps the cursor at both ends of a detail stage', () => {
     const app = driver(() => ({ ...EMPTY, jobs: [jobItem()] }))
     app.press('enter')
@@ -236,75 +208,39 @@ describe('Work detail-row navigation', () => {
     expect(interrupted).toEqual(['child-1'])
   })
 
-  it('never navigates to a successor when the aimed member disappears first', () => {
-    const live = subagentItem({ id: 'child-2', runId: 'epoch-2', label: 'renderer' })
-    const survivor = subagentItem({ id: 'child-3', runId: 'epoch-3', label: 'security' })
-    let members: WorkflowMemberItem[] = [
-      memberItem({ seq: 1, label: 'renderer', childId: 'child-2', subagent: live }),
-      memberItem({ seq: 2, label: 'security', childId: 'child-3', subagent: survivor }),
-    ]
-    let subagents: SubagentWorkItem[] = [live, survivor]
-    const app = driver(() => ({ ...EMPTY, workflows: [workflowItem({ members })], subagents }))
-    app.press('enter')
-    app.press('end')
-    app.press('up')
-    expect(app.cursor()).toContain('renderer')
-    // The aimed member settles before the keystroke is read.
-    members = [
-      memberItem({ seq: 1, label: 'renderer', childId: 'child-2', outcome: 'completed' }),
-      memberItem({ seq: 2, label: 'security', childId: 'child-3', subagent: survivor }),
-    ]
-    subagents = [survivor]
-    app.overlay.handleKey({ kind: 'key', name: 'enter' })
-    const after = app.rows().join('\n')
-    // Still the workflow: Enter must not have opened the member that inherited
-    // the aimed row's screen position.
-    expect(after).toContain('Workflow · repo-audit')
-    expect(after).not.toContain('Subagent · security')
-  })
-
   it('never opens a successor when the aimed overview row disappears first', () => {
-    let workflows = [workflowItem({ id: 'run-1', label: 'first' }), workflowItem({ id: 'run-2', label: 'second' })]
-    const app = driver(() => ({ ...EMPTY, workflows }))
+    const first = subagentItem({ id: 'child-1', runId: 'epoch-1', label: 'first' })
+    const second = subagentItem({ id: 'child-2', runId: 'epoch-2', label: 'second' })
+    let subagents = [first, second]
+    const app = driver(() => ({ ...EMPTY, subagents }))
     app.press('down')
     expect(app.cursor()).toContain('second')
-    // The aimed run closes before the keystroke is read.
-    workflows = [workflowItem({ id: 'run-1', label: 'first' })]
+    // The aimed child settles before the keystroke is read.
+    subagents = [first]
     app.overlay.handleKey({ kind: 'key', name: 'enter' })
     const after = app.rows().join('\n')
-    expect(after).toContain('Workflows')
-    expect(after).not.toContain('Workflow · first')
+    expect(after).toContain('Subagents')
+    expect(after).not.toContain('Subagent · first')
     // The next paint re-anchors deliberately; Enter then opens what is visible.
     app.press('enter')
-    expect(app.rows().join('\n')).toContain('Workflow · first')
+    expect(app.rows().join('\n')).toContain('Subagent · first')
   })
 
   it('returns one hierarchy level per Esc and closes only from the overview', () => {
     let closed = 0
-    const child = subagentItem({ id: 'child-1', runId: 'epoch-1' })
     const overlay = createWorkOverlay({
-      snapshot: () => ({
-        ...EMPTY,
-        workflows: [workflowItem({ members: [memberItem({ subagent: child })] })],
-        subagents: [child],
-      }),
-      interrupt: () => INTERRUPT_REQUESTED,
+      snapshot: () => ({ ...EMPTY, subagents: [subagentItem({ label: 'renderer' })] }),
+      interruptSubagent: () => INTERRUPT_REQUESTED,
+      stopJob: () => STOP_REQUESTED,
       close: () => { closed += 1 },
       invalidate: () => {},
     })
     const read = (): string => overlay.render(80, 40).map(stripAnsi).join('\n')
     read()
     overlay.handleKey({ kind: 'key', name: 'enter' })
-    read()
-    overlay.handleKey({ kind: 'key', name: 'end' })
-    read()
-    overlay.handleKey({ kind: 'key', name: 'enter' })
-    expect(read()).toContain('Subagent ·')
+    expect(read()).toContain('Subagent · renderer')
     overlay.handleKey({ kind: 'key', name: 'escape' })
-    expect(read()).toContain('Workflow · repo-audit')
-    expect(closed).toBe(0)
-    overlay.handleKey({ kind: 'key', name: 'escape' })
-    expect(read()).toContain('Workflows')
+    expect(read()).toContain('Subagents')
     expect(closed).toBe(0)
     overlay.handleKey({ kind: 'key', name: 'escape' })
     expect(closed).toBe(1)
@@ -339,24 +275,19 @@ describe('Work detail-row navigation', () => {
     const overlay = createWorkOverlay({
       snapshot: () => ({
         ...EMPTY,
-        workflows: [workflowItem({ members: [memberItem({ subagent: child })] })],
         subagents: [child],
       }),
       interrupt: () => INTERRUPT_REQUESTED,
       close: () => { closed += 1 },
       invalidate: () => {},
     })
-    // Walk two levels deep at a usable size, then shrink under the reader.
-    overlay.render(80, 40)
-    overlay.handleKey({ kind: 'key', name: 'enter' })
-    overlay.render(80, 40)
-    overlay.handleKey({ kind: 'key', name: 'end' })
+    // Open a detail stage at a usable size, then shrink under the reader.
     overlay.render(80, 40)
     overlay.handleKey({ kind: 'key', name: 'enter' })
     expect(overlay.render(80, 40).map(stripAnsi).join('\n')).toContain('Subagent ·')
     expect(overlay.render(14, 5).map(stripAnsi).join('\n')).toContain('esc close')
-    // The fallback advertises `esc close`, so esc closes — it does not pop two
-    // invisible stages first while the reader presses a key that says otherwise.
+    // The fallback advertises `esc close`, so esc closes — it does not pop an
+    // invisible stage first while the reader presses a key that says otherwise.
     overlay.handleKey({ kind: 'key', name: 'escape' })
     expect(closed).toBe(1)
   })
@@ -380,18 +311,11 @@ describe('Work detail-row navigation', () => {
   })
 
   it('describes Enter in the footer only while the focused row can be opened', () => {
-    const child = subagentItem({ id: 'child-1', runId: 'epoch-1' })
-    const app = driver(() => ({
-      ...EMPTY,
-      workflows: [workflowItem({ members: [memberItem({ subagent: child })] })],
-      subagents: [child],
-    }))
+    const app = driver(() => ({ ...EMPTY, subagents: [subagentItem()] }))
     expect(app.rows().join('\n')).toContain('↵ inspect')
     app.press('enter')
     // Parked on a fact row, Enter does nothing and the footer says nothing about it.
     expect(app.rows().join('\n')).not.toContain('↵ inspect')
-    app.press('end')
-    expect(app.rows().join('\n')).toContain('↵ inspect')
   })
 })
 
@@ -404,19 +328,6 @@ describe('Work conversation action', () => {
       conversation: target => { singular.push(target) },
     })
     app.rows()
-    app.overlay.handleKey({ kind: 'text', text: 'c' })
-    expect(catalog).toBe(1)
-    expect(singular).toEqual([])
-  })
-
-  it('opens the catalog from a workflow detail', () => {
-    const singular: WorkConversationTarget[] = []
-    let catalog = 0
-    const app = driver(() => ({ ...EMPTY, workflows: [workflowItem()] }), {
-      conversations: () => { catalog += 1 },
-      conversation: target => { singular.push(target) },
-    })
-    app.press('enter')
     app.overlay.handleKey({ kind: 'text', text: 'c' })
     expect(catalog).toBe(1)
     expect(singular).toEqual([])

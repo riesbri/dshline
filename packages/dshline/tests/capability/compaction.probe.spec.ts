@@ -11,13 +11,14 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
-import { CommandId } from '@deepseek-ai/dsh-commands/brand'
+import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import { CompactionId } from '@deepseek-ai/dsh-compaction'
 import type {} from '@deepseek-ai/dsh-compaction'
 import { stripAnsi } from '@dshline/renderer'
 import { compactionNote } from '../../src/context/compaction.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** Append the exact event trio a manual or automatic compaction commits. */
 function compact(session: Session, options: { manual: boolean }): {
@@ -26,7 +27,7 @@ function compact(session: Session, options: { manual: boolean }): {
   readonly endSeq: SessionSeq
 } {
   const compactionId = CompactionId('probe-1')
-  const owner = options.manual ? { sourceCommandId: CommandId('cmd-1') } : {}
+  const owner = options.manual ? { sourceCommandId: 'cmd-1' as CommandId } : {}
   const first = session.append('user/message', {
     id: 'm-1', role: 'user', content: [{ type: 'text', text: 'a'.repeat(200) }], source: { kind: 'user' },
   } as never, { surfaceOp: 'append' })
@@ -58,8 +59,8 @@ function compact(session: Session, options: { manual: boolean }): {
 /** Mount the real session store used by the event fold. */
 async function harness(): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
-  return { ctx, session: ctx.sessions.create() }
+  await mountSessions(ctx)
+  return { ctx, session: liveSession(ctx) }
 }
 
 describe('capability: compaction', () => {
@@ -106,7 +107,7 @@ describe('capability: compaction', () => {
     // the backend's own classified reason.
     const manual = session.append('compaction/end', {
       compactionId: CompactionId('probe-3'),
-      sourceCommandId: CommandId('cmd-9'),
+      sourceCommandId: 'cmd-9' as CommandId,
       turn: null,
       error: 'summary was not smaller',
     })

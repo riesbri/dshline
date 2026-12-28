@@ -69,10 +69,10 @@ describe('preset composition row toggle', () => {
     // The path is a display breadcrumb, and the locator is a structural one;
     // they agree here, and the toggle is addressed by the second so a rename
     // cannot silently move the edit onto a neighbouring row.
-    const locator = locatorOf(tree, 'delegation > workflow-ptc')
+    const locator = locatorOf(tree, 'compaction > compaction-basic')
     expect(locator.steps).toEqual([
-      { index: expect.any(Number), name: 'cordis:group', id: 'delegation' },
-      { index: expect.any(Number), name: '@deepseek-ai/dsh-workflow-ptc', id: 'workflow-ptc' },
+      { index: expect.any(Number), name: 'cordis:group', id: 'compaction' },
+      { index: expect.any(Number), name: '@deepseek-ai/dsh-compaction-basic', id: 'compaction-basic' },
     ])
     // And the locator is usable against the declaration the browser rendered.
     const plugins = shippedStandard().plugins

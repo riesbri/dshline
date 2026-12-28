@@ -75,7 +75,7 @@ export class SessionProjectionObserver {
    * @returns the snapshot, or undefined when the optional registry is absent.
    */
   snapshot(keys?: readonly ProjectionKey[]): ProjectionSnapshot | undefined {
-    return this.spec.registry?.snapshot(this.spec.session, keys)
+    return this.spec.registry?.getProjections(this.spec.session, keys)
   }
 
   /** Stop observing and suppress an already-queued redraw. */

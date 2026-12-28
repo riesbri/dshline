@@ -14,23 +14,24 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import PlanModeController from '@deepseek-ai/dsh-plan-mode'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { describe, expect, it } from 'vitest'
 import { planModeAfter } from '../../src/modes.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** Mount the concrete controller and the real services it injects. */
 async function mounted(): Promise<{ ctx: Context; agent: Agent }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(PlanModeController, { section: 'Probe plan guidance' })
-  const session = ctx.sessions.create(SessionId('plan-mode-probe'))
+  const session = liveSession(ctx, SessionId('plan-mode-probe'))
   const agent = { id: session.id, session, ctx } as unknown as Agent
   return { ctx, agent }
 }

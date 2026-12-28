@@ -19,7 +19,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId } from '@deepseek-ai/dsh-session'
 import { setDefaultPreset, switchPreset, toggleRow } from '../src/plugins/actions.ts'
 import { parseComposition } from '../src/plugins/composition.ts'
 import type { RowLocator } from '../src/plugins/composition.ts'
@@ -30,6 +30,7 @@ import type {
   PluginsAgent,
   PluginsSettings,
 } from '../src/plugins/harness.ts'
+import { detachedSession } from './sessions.ts'
 
 /**
  * The Loader's own `!!js` tag, so a conditional row resolves to the raw
@@ -281,7 +282,7 @@ describe('switchPreset', () => {
    */
   function agent(): PluginsAgent {
     const id = SessionId('switch-1')
-    return { id, ctx: {}, session: Session.create(id) }
+    return { id, ctx: {}, session: detachedSession(id) }
   }
 
   it('hands the switch to Harness and appends nothing of its own', async () => {

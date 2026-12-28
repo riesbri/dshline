@@ -45,6 +45,7 @@ const JS_EXPR_TAG = { tag: 'tag:yaml.org,2002:js', resolve: (source: string) => 
 interface PatchEntry {
   readonly id?: string
   readonly disabled?: boolean
+  readonly config?: unknown
   readonly insert?: readonly { readonly id: string; readonly name: string; readonly disabled?: unknown; readonly config?: unknown }[]
 }
 
@@ -79,16 +80,9 @@ const EXPECTED_DISABLED = [
   'tool-subagent-control',
   'tool-subagent',
   'tool-subagent-fork',
-  'tool-workflow',
-  // The engine the preset's `delegation` group isolates. Left enabled, a second
-  // `workflowEngine` is published into the root realm beside the preset's own
-  // isolated copy, and `tool-workflow` — which waits INSIDE that realm — never
-  // resolves. This pair is the regression the published-consumer boot caught.
-  'workflow-ptc',
   // Plugin management is a human action taken through `/profiles`, and the base
   // mounts the model-facing tool unconditionally.
   'tool-plugin-manager',
-  'tool-ralph',
   'agent-instructions',
   'tool-todo',
   'tool-web',
@@ -139,17 +133,17 @@ describe('cordis.patch.yml: the agent plane moves behind agent presets', () => {
     const disabled = new Set(disabledIds(loadPatch()))
     expect(disabled.has('tool-str-replace-editor')).toBe(false)
     expect(disabled.has('workflow-worker-thread')).toBe(false)
+    for (const id of ['tool-workflow', 'workflow-ptc', 'tool-ralph']) expect(disabled.has(id), id).toBe(false)
   })
 
-  it('inserts the preset registry with a real default', () => {
+  it('turns the base registry row on with a real default, instead of inserting a second one', () => {
     const patch = loadPatch()
-    const registry = patch
-      .flatMap(entry => entry.insert ?? [])
-      .find(row => row.id === 'agent-preset-registry')
-    // The service that replaced the removed `@deepseek-ai/dsh-agent-presets`.
-    // Naming the old package here would resolve to nothing in a real profile.
-    expect(registry?.name).toBe('@deepseek-ai/dsh-agent-preset-registry')
+    const registry = patch.find(row => row.id === 'agent-preset-registry')
+    // The base ships this row disabled. Without the explicit `false` no preset
+    // service exists at all, and every session would run with no composition.
+    expect(registry?.disabled).toBe(false)
     expect((registry?.config as { default?: unknown } | undefined)?.default).toBe('standard')
+    expect(insertedIds(patch)).not.toContain('agent-preset-registry')
   })
 
   it('never both disables and (re-)inserts the same row id', () => {
@@ -355,7 +349,7 @@ describe('cordis.patch.yml: the workspace-changes row', () => {
 
 /**
  * The `standard` preset's `tool-subagent` row opts into
- * `modelSelectionSettings: true`, which needs
+ * `modelSelection: true`, which reads
  * `@deepseek-ai/dsh-tool-subagent/model-selection-settings` mounted
  * Host-plane. The adopted Harness generation publishes that subpath, and the
  * bundle pins that generation exactly, so the row is mounted outright — the

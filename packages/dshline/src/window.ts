@@ -691,7 +691,7 @@ export async function mountAgentPreset(
  */
 async function legacyPreset(
   agentPresets: AgentPresetsSeam,
-): Promise<{ readonly id: string; readonly caveat: readonly string[] }> {
+): Promise<{ readonly id: string | undefined; readonly caveat: readonly string[] }> {
   try {
     const legacy = await agentPresets.resolve(LEGACY_SESSION_PRESET)
     if (legacy.broken === undefined) return { id: LEGACY_SESSION_PRESET, caveat: [] }
@@ -700,6 +700,9 @@ async function legacyPreset(
     // deployment cannot place the session on the preset its history matches.
   }
   const fallback = agentPresets.defaultId
+  // With no default either, `mount` refuses in Harness's own words, which name
+  // the setting to fix; there is no substitution here to describe.
+  if (fallback === undefined) return { id: undefined, caveat: [] }
   return {
     id: fallback,
     caveat: [

@@ -145,6 +145,7 @@ class ProbeJobRegistry extends JobRegistry {
       // An unowned job omits the key; the seam treats that as visible to every
       // caller, which is the other half of what `{ owner }` delivers.
       ...spec.owner === undefined ? {} : { owner: spec.owner },
+      ...spec.attached === true ? { attached: true } : {},
       output: { total: 0, earliest: 0 },
     }
     this.#jobs.set(id, view)
@@ -251,6 +252,14 @@ class ProbeJobRegistry extends JobRegistry {
 
   override wait(_id: JobId, _timeoutMs: number, _caller?: SessionId, _signal?: AbortSignal): never {
     return forbidden('wait')
+  }
+
+  /** Promote an attached foreground job, once, and announce it. */
+  override detach(id: JobId, caller?: SessionId): void {
+    const { attached, ...view } = this.#require(id, caller)
+    if (attached !== true) return
+    this.#jobs.set(id, view)
+    this.#emit({ type: 'detached', job: view })
   }
 
   override remove(_id: JobId, _caller?: SessionId): never {
@@ -387,7 +396,7 @@ describe('capability: jobs', () => {
 
     let invalidations = 0
     const work = new HarnessWork({ agent, jobs: registry, invalidate: () => { invalidations += 1 } })
-    expect(work.snapshot()).toEqual({ available: true, workflows: [], subagents: [], jobs: [] })
+    expect(work.snapshot()).toEqual({ available: true, subagents: [], jobs: [] })
     // The whole observation seam in one line: one owner-scoped subscription,
     // and `list` fenced by the same session id rather than by a whole Agent.
     expect(registry.filters()).toEqual([{ owner: root }])
@@ -545,6 +554,34 @@ describe('capability: jobs', () => {
     expect(work.snapshot().jobs).toEqual([
       expect.objectContaining({ label: 'nobody owns this', ownership: 'unowned' }),
     ])
+
+    work.dispose()
+    disposeController()
+  })
+
+  it('repaints for a foreground job the moment it moves to the background', () => {
+    // A foreground call is registered attached, and `list()` returns it with
+    // that flag: hiding it is each roster's own job. `detached` is then the only
+    // event that says it became background work.
+    const registry = new ProbeJobRegistry(new Context())
+    const disposeController = registry.attachController('capability-probe')
+    const root = SessionId('root')
+    let redraws = 0
+    const work = new HarnessWork({
+      agent: { session: { id: root } } as Agent, jobs: registry, invalidate: () => { redraws += 1 },
+    })
+    const id = registry.start({
+      kind: 'bash', label: 'pnpm test', owner: root, attached: true,
+      run: () => ({ cancel: () => {}, done: new Promise<never>(() => {}) }),
+    })
+    expect(work.snapshot().jobs).toEqual([])
+    expect(work.summary()).toBeUndefined()
+
+    const before = redraws
+    registry.detach(id, root)
+    expect(redraws).toBeGreaterThan(before)
+    expect(work.snapshot().jobs).toEqual([expect.objectContaining({ label: 'pnpm test' })])
+    expect(work.summary()).toBe('1 job')
 
     work.dispose()
     disposeController()

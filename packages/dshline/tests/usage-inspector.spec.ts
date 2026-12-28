@@ -20,7 +20,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AssistantStreamAccumulator } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
@@ -41,6 +40,7 @@ import type { UsageBuckets, UsageInspection, UsageReading } from '../src/usage.t
 import { createUsageOverlay } from '../src/usage-overlay.ts'
 import { formatDuration, formatTokenRate, isMeasured, sessionPerformance } from '../src/performance.ts'
 import { SessionProjectionObserver } from '../src/projections/observer.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /** A reading dshline's own fold would produce, priced on the billed side. */
 function reading(overrides: Partial<UsageReading> = {}): UsageReading {
@@ -208,10 +208,10 @@ describe('the usage inspection', () => {
 
   it('coincides with the real Harness projection on a session of finalized messages', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TokenMeter)
-    const session: Session = ctx.sessions.create()
+    const session: Session = liveSession(ctx)
     const usage = new SessionUsage(pricingFrom(undefined), [])
 
     // Two priced steps on the same route, folded the way the attachment folds
@@ -249,10 +249,10 @@ describe('the usage inspection', () => {
 
   it('counts a retried attempt’s embedded sample that the pricing fold never sees', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TokenMeter)
-    const session: Session = ctx.sessions.create()
+    const session: Session = liveSession(ctx)
     const usage = new SessionUsage(pricingFrom(undefined), [])
 
     // The adopted generation's `tokenUsage` fold: a failed attempt settles as
@@ -411,10 +411,10 @@ describe('the usage inspector’s presentation', () => {
 
   it('follows the projection while it stands open, with no timer and no refresh key', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TokenMeter)
-    const session: Session = ctx.sessions.create()
+    const session: Session = liveSession(ctx)
     let redraws = 0
     // The existing generic observer, and the existing invalidation: the overlay
     // adds no observer, no subscription and no clock of its own.
@@ -755,10 +755,10 @@ describe('the performance section', () => {
 
   it('follows the sessionStats projection while the overlay stands open', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionStatsPlugin)
-    const session: Session = ctx.sessions.create()
+    const session: Session = liveSession(ctx)
     let redraws = 0
     // The same generic observer the attachment already owns. The overlay adds
     // no listener of its own, no interval, and no replay.

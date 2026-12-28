@@ -27,7 +27,7 @@ import { Context as RealContext } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
 import type { Config } from '@deepseek-ai/dsh-permission-presets'
-import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as SessionTurnOutline from '@deepseek-ai/dsh-session-turn-outline'
 // The `workspace/changes` Session event's payload type, so a test can append a
@@ -41,6 +41,7 @@ import { TuiSlots } from '../src/slots.ts'
 import { pricingFrom } from '../src/usage.ts'
 import type { AttachOutcome } from '../src/sessions/reopen.ts'
 import type { Window } from '../src/window.ts'
+import { detachedSession, liveSession, mountSessions } from './sessions.ts'
 
 /** One user prompt the replayed history carries, the flood's marker line. */
 const PAST_PROMPT = 'first past prompt'
@@ -57,7 +58,7 @@ interface SessionSource {
  * @returns the live Session a resumed handle would own.
  */
 function sessionWithHistory(): Session {
-  const session = Session.create(SessionId('resumed-session'))
+  const session = detachedSession(SessionId('resumed-session'))
   session.append(
     'user/message',
     createUserMessage({ content: [{ type: 'text', text: PAST_PROMPT }], source: { kind: 'user' } }),
@@ -216,7 +217,7 @@ async function fixture(options: {
   // `turnOutline` projection, and a durable `workspace/changes` event only turns
   // into a visible mark if the outline has a turn to attach it to.
   if (options.turnOutline === true) {
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTurnOutline)
@@ -227,7 +228,7 @@ async function fixture(options: {
   let source: Session | undefined
   if (options.resumedPermission !== undefined) {
     const { config, preset } = options.resumedPermission
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
     ctx.provide('shell', { sandboxMode: 'workspace-write' } as never)
@@ -237,7 +238,7 @@ async function fixture(options: {
     // and a NEW Session is seeded from it through the store's own replay path,
     // so the attached Session is a distinct reconstruction and is not the
     // Session object on which the permission switch was performed.
-    source = ctx.sessions.create(SessionId('resumed-source'))
+    source = liveSession(ctx, SessionId('resumed-source'))
     source.append(
       'user/message',
       createUserMessage({ content: [{ type: 'text', text: PAST_PROMPT }], source: { kind: 'user' } }),
@@ -245,7 +246,7 @@ async function fixture(options: {
     )
     ctx.permissionPresets.set(source, preset)
     const seed = source.snapshotEvents()
-    session = ctx.sessions.create(SessionId('resumed-session'), { seed })
+    session = liveSession(ctx, SessionId('resumed-session'), { seed })
   }
   if (session === undefined) session = sessionWithHistory()
 
@@ -336,7 +337,7 @@ async function flush(): Promise<void> {
  * @returns the Session an attachment would resume.
  */
 function seededWithAnnouncement(ctx: RealContext, announce: boolean): Session {
-  const source = ctx.sessions.create(SessionId(`ws-source-${String(announce)}`))
+  const source = liveSession(ctx, SessionId(`ws-source-${String(announce)}`))
   source.append('turn/start', { turn: 1 })
   source.append('user/message', createUserMessage({
     content: [{ type: 'text', text: PAST_PROMPT }],
@@ -344,7 +345,7 @@ function seededWithAnnouncement(ctx: RealContext, announce: boolean): Session {
   }), { surfaceOp: 'append' })
   if (announce) source.append('workspace/changes', { turn: 1 })
   source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-  return ctx.sessions.create(SessionId(`ws-resumed-${String(announce)}`), {
+  return liveSession(ctx, SessionId(`ws-resumed-${String(announce)}`), {
     seed: source.snapshotEvents(),
   })
 }
@@ -544,7 +545,7 @@ describe('replaying a resumed transcript from its live Session', () => {
   })
 
   it('keeps the empty-session banner for a genuinely empty live Session', async () => {
-    const empty = Session.create(SessionId('empty-session'))
+    const empty = detachedSession(SessionId('empty-session'))
     const { commits, frames } = await fixture({ session: empty })
 
     expect(stripAnsi(commits.flat().join('\n'))).toContain('· resumed an empty session')
