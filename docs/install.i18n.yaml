@@ -2,5 +2,5 @@
 # as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-docs --write docs/install.md
-install.md: c54086fefbd74d6e031c2730320663da0bb89ef2
-install.zh.md: e492f4404edbf495888f632289cc138891dc55df
+install.md: 59b925298dd5ed031d8a4f50b0530552a35c7612
+install.zh.md: 450a1be7e171f7d8f20da3d8ec3401279f752fa7

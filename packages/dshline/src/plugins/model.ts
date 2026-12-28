@@ -41,13 +41,13 @@ export interface PresetRow {
  * this frontend invents.
  * @param presets - the roster, as `AgentPresetsSeam.list()` returns it.
  * @param currentId - the id the active session is composed from, if resolved.
- * @param defaultId - the id a new session would get.
+ * @param defaultId - the id a new session would get, when one is configured.
  * @returns one row per roster preset.
  */
 export function presetRows(
   presets: readonly AgentPresetRow[],
   currentId: string | undefined,
-  defaultId: string,
+  defaultId: string | undefined,
 ): readonly PresetRow[] {
   return presets.map(preset => ({
     id: preset.id,
@@ -72,7 +72,7 @@ function normalize(value: string): string {
  * Whether one composition row answers a typed query, matched against its id
  * (when it has one — `id` is optional to Harness, and an id-less row is
  * still fully searchable by name) and its package/module name — the two
- * fields the spec calls out by example (`subagent`, `codex`, `workflow`,
+ * fields the spec calls out by example (`subagent`, `codex`,
  * `bash`), and nothing else: matching against `configSummary` would surface
  * rows by a fact a reader did not type looking for.
  * @param row - the composition row.

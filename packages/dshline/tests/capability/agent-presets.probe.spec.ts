@@ -42,12 +42,14 @@ import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
 import AgentPreset from '@deepseek-ai/dsh-agent-preset'
 import { sessionFacts } from '../../src/plugins/harness.ts'
 import type { AgentPresetsSeam } from '../../src/plugins/harness.ts'
+import { detachedSession } from '../sessions.ts'
 
 /** An empty agent-plane composition: valid YAML, mounts no row at all. */
 const COMPOSITION = '[]\n'
@@ -63,6 +65,7 @@ const COMPOSITION = '[]\n'
  */
 async function mounted(): Promise<{ ctx: Context }> {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   // Injection precondition only: the registry declares `loader` alongside
   // `sessionProjections`, and it eagerly builds a Loader tree per declaration.
@@ -129,7 +132,7 @@ describe('capability: agentPresets', () => {
       // A session created under a preset, the way the real creation header
       // records it.
       const id = SessionId('preset-probe')
-      const session = Session.create(id, undefined, {
+      const session = detachedSession(id, {
         version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd: '/ws', isSeeded: false,
         agentPreset: 'shipped',
       })

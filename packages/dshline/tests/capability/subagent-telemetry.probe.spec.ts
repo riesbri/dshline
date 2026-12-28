@@ -35,7 +35,6 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { AssistantStreamAccumulator } from '@deepseek-ai/dsh-llm'
 import type { AssistantStreamRecord, ReasoningEffortId, TokenUsage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime, { snapshotSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
@@ -44,6 +43,7 @@ import { HarnessWork } from '../../src/work/index.ts'
 import { activeElapsedMs, subagentDuration } from '../../src/work/model.ts'
 import type { SubagentActiveTiming, SubagentWorkItem } from '../../src/work/model.ts'
 import type { SubagentRunInfo } from '@deepseek-ai/dsh-subagent'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** A fixed origin, so every asserted duration is an exact arithmetic claim. */
 const ORIGIN = 1_800_000_000_000
@@ -60,12 +60,12 @@ class ProbeWorkingDirectory extends Service {
 /** Mount the real store, registry, subagent runtime, and token meter. */
 async function harness(): Promise<{ ctx: Context; child: Session }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(ProbeWorkingDirectory)
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(TokenMeter)
-  return { ctx, child: ctx.sessions.create() }
+  return { ctx, child: liveSession(ctx) }
 }
 
 /**
@@ -81,7 +81,7 @@ function work(ctx: Context, child: Session, options: Agent['options'] = {}): {
   readonly start: () => void
 } {
   const childAgent = { status: 'running', options, session: child } as unknown as Agent
-  const parent = { session: ctx.sessions.create(), ctx } as unknown as Agent
+  const parent = { session: liveSession(ctx), ctx } as unknown as Agent
   let started: ((info: SubagentRunInfo) => void) | undefined
   const projection = new HarnessWork({
     agent: parent,
@@ -191,7 +191,7 @@ describe('capability: subagent telemetry projections', () => {
       // completion fact this generation's projection gained, which dshline
       // forwards rather than re-deriving from its own lifecycle edges.
       expect(rowTiming(projection))
-        .toEqual({ settledMs: 42_000, lastTurnCompleted: true })
+        .toEqual({ settledMs: 42_000, lastTurnCompleted: true, lastTurnEndedAt: expect.any(Number) })
       expect(subagentDuration(onlyRow(projection), ORIGIN + 99_000))
         .toEqual({ ms: 42_000, kind: 'active' })
 
@@ -231,7 +231,7 @@ describe('capability: subagent telemetry projections', () => {
       // Reading it from dshline's lifecycle edges instead would be a second
       // authority disagreeing with the projection this row claims to report.
       expect(rowTiming(projection))
-        .toEqual({ settledMs: 8_000, lastTurnCompleted: false })
+        .toEqual({ settledMs: 8_000, lastTurnCompleted: false, lastTurnEndedAt: expect.any(Number) })
       // Opening the next turn withdraws the flag rather than leaving a stale one.
       child.append('turn/start', { turn: 2 })
       expect(rowTiming(projection))
@@ -268,7 +268,7 @@ describe('capability: subagent telemetry projections', () => {
       child.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
       // Ten minutes of inherited history, five seconds of this child's work.
       expect(projection.snapshot().subagents[0]?.timing)
-        .toEqual({ settledMs: 5_000, lastTurnCompleted: true })
+        .toEqual({ settledMs: 5_000, lastTurnCompleted: true, lastTurnEndedAt: expect.any(Number) })
       projection.dispose()
     } finally {
       await ctx.fiber.dispose()
@@ -308,16 +308,16 @@ describe('capability: subagent telemetry projections', () => {
       // fork backend seeds a child with exactly this — a balanced
       // completed-turn prefix of its parent — and sets the inherited cut to its
       // length (dsh-subagent's `inheritedEventCount = seed.length`).
-      const parent = ctx.sessions.create()
+      const parent = liveSession(ctx)
       parent.append('turn/start', { turn: 1 })
       reportUsage(parent, 1, { inputTokens: 44_000, outputTokens: 1_000 })
       parent.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       const seed = parent.snapshotEvents()
       expect(seed).toHaveLength(3)
 
-      const child = ctx.sessions.create(undefined, {
+      const child = liveSession(ctx, undefined, {
         seed,
-        inheritedEventCount: seed.length as never,
+        inheritedEventCount: seed.length,
         meta: { isSeeded: true, parentSession: parent.id, origin: 'subagent' },
       })
       // The generic lineage fact the guard reads, straight from the store.
@@ -344,7 +344,7 @@ describe('capability: subagent telemetry projections', () => {
       expect(row.tokens).toBeUndefined()
       // The asymmetry is deliberate: `subagentTiming` DOES reset at the child's
       // own descriptor, so its active time stays honest for the same child.
-      expect(row.timing).toEqual({ settledMs: 42_000, lastTurnCompleted: true })
+      expect(row.timing).toEqual({ settledMs: 42_000, lastTurnCompleted: true, lastTurnEndedAt: expect.any(Number) })
       expect(subagentDuration(row, ORIGIN + 99_000)).toEqual({ ms: 42_000, kind: 'active' })
       projection.dispose()
     } finally {

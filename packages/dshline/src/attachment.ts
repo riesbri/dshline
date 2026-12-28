@@ -562,10 +562,9 @@ async function runSessionEpoch(
 
   const composer = new Composer()
   const history = new InputHistory()
-  // Jobs, subagents, and workflow runs are optional capability seams. This
-  // projection listens through the parent-scoped subagent lifecycle, this
-  // session's own durable workflow records, and re-reads authoritative service
-  // snapshots; it neither starts work nor owns its output cursor.
+  // Jobs and subagents are optional capability seams. This projection listens
+  // through the parent-scoped subagent lifecycle and re-reads authoritative
+  // service snapshots; it neither starts work nor owns its output cursor.
   const work = createHarnessWork(ctx, agent, () => { ctx.tuiSlots.invalidate() })
   scope.own(() => { work.dispose() })
   // Durable subagent conversations are a SEPARATE presenter from active Work:
@@ -1409,7 +1408,7 @@ async function runSessionEpoch(
     },
     {
       name: 'work',
-      description: 'Inspect active Harness workflows, subagents, and jobs',
+      description: 'Inspect active Harness subagents and jobs',
       execute: () => {
         // Like the tool inspector, Work is temporary live-region chrome. It
         // disappears on close and never rewrites the transcript it covered.

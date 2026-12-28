@@ -35,26 +35,18 @@ import type { SubagentModelEntry, SubagentModelReading } from './model.ts'
 /** Narrowest terminal that can hold the framed editor rather than the bare answer. */
 const SUBAGENT_MIN_COLUMNS = BOX_CHROME_COLUMNS + 20
 
-/**
- * What the editor says about the setting it edits.
- *
- * The second sentence names the adopted Harness generation's limitation: the
- * Session authorization covers explicit route choices made through the subagent
- * delegation tool, while explicit route choices made inside the `workflow` tool
- * are outside it. Remove that sentence when `HARNESS_TARGET` advances to a
- * released generation whose Session authorization governs those too.
- */
-const DESCRIPTION = 'Selection controls which routes the model may explicitly choose through the subagent tool. In this Harness version, explicit workflow child-route choices are outside this list.'
+/** What the editor says about the setting it edits. */
+const DESCRIPTION = 'Selection controls which routes the model may explicitly choose through the subagent tool.'
 
 /**
- * The one sentence the editor must not derive from the settings descriptor.
+ * When a saved change takes effect.
  *
- * Harness samples the setting when a new top-level Session is composed, so a
- * write here reaches the NEXT Session and never the running one. The generic
- * `applies` field reports `live` for this namespace, which understates that,
- * so the truth is written out rather than inferred.
+ * Harness reads the setting at each delegation and records nothing in the
+ * Session, so a write reaches running sessions too. That is worth a line: an
+ * authorization change that only a new session picked up would be the natural
+ * guess, and here it would be wrong in the direction that matters.
  */
-const SESSION_NOTE = 'Applies to new sessions; the current session keeps its recorded policy.'
+const SESSION_NOTE = 'Applies from the next delegation, in every session, including this one.'
 
 /**
  * The suffix that marks a retained route list as not currently in force.

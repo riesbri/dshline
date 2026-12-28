@@ -8,8 +8,7 @@
  * durable authorization authority, and the generic `ctx.settings` document is
  * the only way this module reads or writes it. Nothing here reads
  * `ctx.subagentModelSelection`, records a Session event, or routes a child:
- * Harness samples the setting for the next composed top-level Session and its
- * delegation executor enforces the recorded policy.
+ * Harness reads the setting at each delegation and its executor enforces it.
  *
  * The editor is a staged draft against the revision it opened on. `esc` writes
  * nothing; only Save performs the one mutation, which sets both fields
@@ -42,7 +41,7 @@ import type {
 import { createSubagentModelSelectionOverlay } from './overlay.ts'
 
 /** The acknowledgement a landed save commits, once. */
-const SAVED_MESSAGE = 'subagent model authorization updated · applies to new sessions; current session unchanged'
+const SAVED_MESSAGE = 'subagent model authorization updated · applies from the next delegation, in every session'
 
 /** What opening the editor needs from the window it opens over. */
 export interface SubagentModelSelectionSpec {

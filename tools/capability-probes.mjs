@@ -103,11 +103,6 @@ export const CAPABILITY_PROBES = [
     note: 'real `@deepseek-ai/dsh-workspace-changes` over a real Session store, local subprocess runtime, and real git repository — the announcement’s own seq (not the turn’s) addresses the summary, a file index addresses the comparison, and disposal drops the served summary while the event stays durable; dshline’s correlation, list, and comparison rendering over the same typed values, including the refusals upstream owns. The recorder’s own capture and comparison policy — git snapshots, file-tool whole-file captures, `binary`/`oversized` refusals, and the `coarse` degradation — is upstream’s and is not claimed here',
   },
   {
-    name: 'workflows',
-    files: ['packages/dshline/tests/capability/workflow.probe.spec.ts'],
-    note: 'real abstract WorkflowEngine dispatch and dshline Work observation over local event fixtures; no concrete backend, script, or child run',
-  },
-  {
     name: 'userQuestions',
     files: ['packages/dshline/tests/capability/user-questions.probe.spec.ts'],
     note: 'real UserQuestionService dispatch through dshline’s local overlay provider; terminal, ask-user tool, and agent-scoped wiring are outside the probe',
@@ -201,7 +196,7 @@ export const CAPABILITY_PROBES = [
   {
     name: 'presetDeclarations',
     files: ['packages/dshline/tests/capability/presets-activation.probe.spec.ts'],
-    note: 'this bundle\'s own shipped standard and minimal declarations parsed with the Loader\'s entry-list validator and mounted on the real registry, including the workflowEngine realm check whose absence the published-consumer boot caught; a real Loader tree over the full bundle patch is the consumer smoke, not this probe',
+    note: 'this bundle\'s own shipped standard and minimal declarations parsed with the Loader\'s entry-list validator and mounted on the real registry, including that they name only registered prompt variables and only delegation options the adopted tool reads; a real Loader tree over the full bundle patch is the consumer smoke, not this probe',
   },
   {
     name: 'goals',

@@ -317,9 +317,20 @@ export class TuiSlots extends Service {
     return { lines, cursor: lines.length === 0 ? undefined : cursor }
   }
 
-  /** Ask the runner to redraw. */
+  /**
+   * Ask the runner to redraw.
+   *
+   * Cordis runs every listener and then wraps whatever they threw in one
+   * `AggregateError` whose message names only the event. A single failure is
+   * rethrown as itself, so a crash report says what broke rather than that a
+   * redraw did.
+   */
   invalidate(): void {
-    this.ctx.emit('tui/render')
+    try {
+      this.ctx.emit('tui/render')
+    } catch (error: unknown) {
+      throw error instanceof AggregateError && error.errors.length === 1 ? error.errors[0] : error
+    }
   }
 }
 

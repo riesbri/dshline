@@ -16,7 +16,10 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import type {
@@ -28,6 +31,7 @@ import type {
 import { SessionQueryEngine } from '@deepseek-ai/dsh-session-query'
 import { SessionCatalog } from '../src/sessions/catalog.ts'
 import { planResume } from '../src/sessions/plan.ts'
+import { detachedSession, liveSession, mountSessions } from './sessions.ts'
 
 /** Absolute workspaces, since the store validates that headers carry one. */
 const FIRST_WORKSPACE = '/tmp/dshline-sessions-one'
@@ -102,11 +106,17 @@ class SearchingSessionQuery extends ScanningSessionQuery {
 
 /**
  * Compose a live session store and a session-query engine over it.
+ * @param engine - which half of the engine's search contract is implemented.
+ * @param mount - how the store and its Session data provider are mounted.
  * @returns the context, ready for `ctx.sessions` and `ctx.sessionQuery`.
  */
-async function harness(engine: typeof UnindexedSessionQuery = UnindexedSessionQuery): Promise<Context> {
+async function harness(
+  engine: typeof UnindexedSessionQuery = UnindexedSessionQuery,
+  mount: (ctx: Context) => Promise<void> = mountSessions,
+): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mount(ctx)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(engine)
   return ctx
 }
@@ -115,7 +125,7 @@ describe('the Sessions catalog over the real session-query engine', () => {
   it('isolates missing-session title reads but rejects cancellation with the exact signal reason', async () => {
     const ctx = await harness()
     try {
-      const live = ctx.sessions.create(SessionId('title-contract-live'), { meta: { cwd: FIRST_WORKSPACE } })
+      const live = liveSession(ctx, SessionId('title-contract-live'), { meta: { cwd: FIRST_WORKSPACE } })
       const missing = SessionId('title-contract-missing')
       expect(await ctx.sessionQuery.readTitleSnapshots([missing, live.id, missing])).toMatchObject([
         { sessionId: missing, status: 'rejected', reason: { code: 'SESSION_QUERY_SESSION_NOT_FOUND' } },
@@ -136,15 +146,13 @@ describe('the Sessions catalog over the real session-query engine', () => {
 
   it('folds a real user rename and rejects a session outside the live store', async () => {
     const ctx = await harness()
-    // dsh-session-title now injects `sessionProjections` alongside `sessions`.
-    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(SessionTitleService, {
       fallbackMaxWords: 5,
       fallbackMaxBytes: 40,
       maxTitleBytes: 80,
     })
-    const session = ctx.sessions.create(SessionId('dshline-int-rename'), {
+    const session = liveSession(ctx, SessionId('dshline-int-rename'), {
       meta: { cwd: FIRST_WORKSPACE },
     })
     session.append('user/message', createUserMessage({
@@ -165,17 +173,15 @@ describe('the Sessions catalog over the real session-query engine', () => {
       value: { session: { id: session.id }, title: { title: 'New Name', source: { kind: 'user' } } },
     }])
 
-    const detached = ctx.sessions.prepare(SessionId('dshline-int-rename-detached'), {
-      meta: { cwd: FIRST_WORKSPACE },
-    })
+    const detached = detachedSession(SessionId('dshline-int-rename-detached'))
     expect(() => ctx.sessionTitle.rename(detached, 'Not live')).toThrow('is not live in this store')
     await ctx.fiber.dispose()
   })
 
   it('lists the live corpus with the headers Harness recorded', async () => {
     const ctx = await harness()
-    const first = ctx.sessions.create(SessionId('dshline-int-one'), { meta: { cwd: FIRST_WORKSPACE } })
-    const second = ctx.sessions.create(SessionId('dshline-int-two'), {
+    const first = liveSession(ctx, SessionId('dshline-int-one'), { meta: { cwd: FIRST_WORKSPACE } })
+    const second = liveSession(ctx, SessionId('dshline-int-two'), {
       meta: { cwd: SECOND_WORKSPACE, parentSession: first.id, origin: 'subagent' },
     })
     first.append('user/message', createUserMessage({
@@ -213,7 +219,7 @@ describe('the Sessions catalog over the real session-query engine', () => {
 
   it('counts a real log through the engine, including its last activity', async () => {
     const ctx = await harness()
-    const session = ctx.sessions.create(SessionId('dshline-int-detail'), { meta: { cwd: FIRST_WORKSPACE } })
+    const session = liveSession(ctx, SessionId('dshline-int-detail'), { meta: { cwd: FIRST_WORKSPACE } })
     session.append('turn/start', { turn: 0 })
     const last = session.append('turn/end', { turn: 0, reason: 'completed' })
 
@@ -228,13 +234,13 @@ describe('the Sessions catalog over the real session-query engine', () => {
   it('filters the real corpus by exact workspace and inclusive creation time', async () => {
     const ctx = await harness()
     const edge = 2_000
-    const wanted = ctx.sessions.create(SessionId('dshline-int-filter-hit'), {
+    const wanted = liveSession(ctx, SessionId('dshline-int-filter-hit'), {
       meta: { cwd: FIRST_WORKSPACE, createdAt: edge },
     })
-    ctx.sessions.create(SessionId('dshline-int-filter-old'), {
+    liveSession(ctx, SessionId('dshline-int-filter-old'), {
       meta: { cwd: FIRST_WORKSPACE, createdAt: edge - 1 },
     })
-    ctx.sessions.create(SessionId('dshline-int-filter-workspace'), {
+    liveSession(ctx, SessionId('dshline-int-filter-workspace'), {
       meta: { cwd: SECOND_WORKSPACE, createdAt: edge },
     })
 
@@ -248,10 +254,10 @@ describe('the Sessions catalog over the real session-query engine', () => {
 
   it('traces a real delegated child back to its parent', async () => {
     const ctx = await harness()
-    const parent = ctx.sessions.create(SessionId('dshline-int-lineage-parent'), {
+    const parent = liveSession(ctx, SessionId('dshline-int-lineage-parent'), {
       meta: { cwd: FIRST_WORKSPACE },
     })
-    const child = ctx.sessions.create(SessionId('dshline-int-lineage-child'), {
+    const child = liveSession(ctx, SessionId('dshline-int-lineage-child'), {
       meta: { cwd: FIRST_WORKSPACE, parentSession: parent.id, origin: 'subagent' },
     })
 
@@ -269,9 +275,15 @@ describe('the Sessions catalog over the real session-query engine', () => {
     // semantics — a real `fork`, which is what makes a header `isSeeded` — so
     // the corpus the browser presents covers both, and neither is inferred
     // from the other.
-    const ctx = await harness()
-    const parent = ctx.sessions.create(SessionId('dshline-int-fork-parent'), {
-      meta: { cwd: FIRST_WORKSPACE },
+    //
+    // The production data provider, because the in-memory one cannot fork. With
+    // no persistence service mounted it keeps the log in memory too.
+    const ctx = await harness(UnindexedSessionQuery, async target => {
+      await target.plugin(SessionStore)
+      await target.plugin(PersistedSessionDataService)
+    })
+    const parent = await createLiveSession(ctx, {
+      id: SessionId('dshline-int-fork-parent'), meta: { cwd: FIRST_WORKSPACE },
     })
     parent.append('turn/start', { turn: 1 })
     parent.append('user/message', createUserMessage({
@@ -280,7 +292,13 @@ describe('the Sessions catalog over the real session-query engine', () => {
     }), { surfaceOp: 'append' })
     parent.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
-    const child = ctx.sessions.fork(parent, undefined, SessionId('dshline-int-fork-child'))
+    const data = await parent.readonlyView().fork(SessionId('dshline-int-fork-child'), {
+      // The last event the child inherits, inclusive.
+      at: parent.seq - 1,
+    })
+    const child = ctx.sessions.prepare(data, { mode: 'create' })
+    ctx.sessions.enter(child)
+    ctx.sessions.announce(child)
     // Ordinary forks are independent Sessions, not delegated children. Harness
     // preserves the inherited cut without inventing a parentSession relation.
     // The fork is seeded, and the inherited cut
@@ -311,8 +329,8 @@ describe('the Sessions catalog over the real session-query engine', () => {
 
   it('carries a real search hit and its excerpt into the browser', async () => {
     const ctx = await harness(ScanningSessionQuery)
-    const wanted = ctx.sessions.create(SessionId('dshline-int-hit'), { meta: { cwd: FIRST_WORKSPACE } })
-    const other = ctx.sessions.create(SessionId('dshline-int-miss'), { meta: { cwd: SECOND_WORKSPACE } })
+    const wanted = liveSession(ctx, SessionId('dshline-int-hit'), { meta: { cwd: FIRST_WORKSPACE } })
+    const other = liveSession(ctx, SessionId('dshline-int-miss'), { meta: { cwd: SECOND_WORKSPACE } })
     wanted.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'the renderer wraps CJK at the wrong column' }],
       source: { kind: 'user' },
@@ -336,7 +354,7 @@ describe('the Sessions catalog over the real session-query engine', () => {
 
   it('carries real within-session event hits through the catalog path', async () => {
     const ctx = await harness(SearchingSessionQuery)
-    const session = ctx.sessions.create(SessionId('dshline-int-event-hit'), {
+    const session = liveSession(ctx, SessionId('dshline-int-event-hit'), {
       meta: { cwd: FIRST_WORKSPACE },
     })
     session.append('user/message', createUserMessage({
@@ -365,7 +383,7 @@ describe('the Sessions catalog over the real session-query engine', () => {
     // returns the exact target plus the raw events physically around it, clamped
     // to the log's ends, and the catalog surfaces exactly that window.
     const ctx = await harness(SearchingSessionQuery)
-    const session = ctx.sessions.create(SessionId('dshline-int-event-context'), {
+    const session = liveSession(ctx, SessionId('dshline-int-event-context'), {
       meta: { cwd: FIRST_WORKSPACE },
     })
     session.append('turn/start', { turn: 0 })
@@ -396,7 +414,7 @@ describe('the Sessions catalog over the real session-query engine', () => {
     // policy reads, and a live id cannot be resumed because the store refuses a
     // duplicate. Better to say so than to let the agent factory throw.
     const ctx = await harness()
-    ctx.sessions.create(SessionId('dshline-int-live'), { meta: { cwd: FIRST_WORKSPACE } })
+    liveSession(ctx, SessionId('dshline-int-live'), { meta: { cwd: FIRST_WORKSPACE } })
     const catalog = new SessionCatalog({ query: ctx.sessionQuery, invalidate: () => {} })
     catalog.refresh()
     await settled()

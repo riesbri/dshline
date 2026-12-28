@@ -31,7 +31,7 @@
 - 把真实提供方支持当作上游约定验收测试，而不是提供方专用的 dshline 集成
 - 把已完成的 Codex 验收与未验证的 Claude Code 目标分开记录；两者都不需要提供方专用的 dshline 生产代码
 
-在 Harness 发布权威关联之前，任务与 subagent 保持分离。Codex 验收已完成；通过 `@deepseek-ai/dsh-subagent-claude-code`、`ctx.subagents` 与 `ctx.jobs` 的 Claude Code 是下一个验收目标，而不是已手动验证的集成。见 [Provider 验收](docs/provider-acceptance.md)。Work 还确立了更广的控制规则，这条规则的答案此后已经改变，而原则本身依然成立：控制出现在所属 seam 明确建模了人类权威的地方，仅仅存在一个可调用的变更永远不够。在所采用的那一代，这也包括人类停止任务，因为注册表拥有取消，而 `dsh-tool-jobs` 拥有它自己的工具已经交付过的任务账本——因此人类的 kill 会让拥有该任务的 agent 的通常完成通知继续到期。可续的 subagent 仍暴露其用户授权的中断，而工作流运行依旧得不到任何东西，因为 `ctx.workflowEngine` 只发布了 `start()`。
+在 Harness 发布权威关联之前，任务与 subagent 保持分离。Codex 验收已完成；通过 `@deepseek-ai/dsh-subagent-claude-code`、`ctx.subagents` 与 `ctx.jobs` 的 Claude Code 是下一个验收目标，而不是已手动验证的集成。见 [Provider 验收](docs/provider-acceptance.md)。Work 还确立了更广的控制规则，这条规则的答案此后已经改变，而原则本身依然成立：控制出现在所属 seam 明确建模了人类权威的地方，仅仅存在一个可调用的变更永远不够。在所采用的那一代，这也包括人类停止任务，因为注册表拥有取消，而 `dsh-tool-jobs` 拥有它自己的工具已经交付过的任务账本——因此人类的 kill 会让拥有该任务的 agent 的通常完成通知继续到期。可续的 subagent 仍暴露其用户授权的中断。
 
 ### 2. Jobs 2.0——已合并
 
@@ -236,8 +236,8 @@ Harness 在其 Web bundle 中注册回执解析器，dshline 组合在它之上�
 在相关上游约定就绪后，呈现更多 Harness 拥有的异步工作：
 
 - 持久终端
-- workflows（工作流）——已完成：`/work` 呈现 Harness 工作流运行、它们的阶段与已发布的成员，
-  所有权通过本会话自己的持久 `tool-workflow/*` 记录确立
+- workflows（工作流）——已移除：Harness 撤下了工作流引擎与工具，因此 `/work`
+  不再有可呈现的运行
 - 之后，当 Agent Teams 的上游约定足够成熟时
 
 ### 10. TUI 可扩展性

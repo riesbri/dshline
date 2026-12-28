@@ -37,10 +37,11 @@ import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { CommandInvocation, CommandSubmitAttachment } from '@deepseek-ai/dsh-commands'
 import type { ImageBlock } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encodeCommandImages } from '../../src/attachment-drafts.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 /** Limits this probe publishes through its local backend. */
 const LIMITS: ImageAttachmentLimits = {
@@ -128,7 +129,7 @@ async function harness(): Promise<{
 }> {
   const ctx = new Context()
   mounted.push(ctx)
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(CommandRuntime)
   // Constructing the store registers it: `AttachmentStore` is a cordis Service,
   // so this IS the `ctx.get('attachments')` the runtime resolves.
@@ -156,7 +157,7 @@ async function harness(): Promise<{
       return { kind: 'success', text: 'asked' }
     },
   })
-  const session: Session = ctx.sessions.create(SessionId('command-attachment-probe'))
+  const session: Session = liveSession(ctx, SessionId('command-attachment-probe'))
   const agent = { id: session.id, session, inject: vi.fn() } as unknown as Agent
   await ctx.plugin(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['commands'] }))
   return { ctx, agent, store, vision, ask }

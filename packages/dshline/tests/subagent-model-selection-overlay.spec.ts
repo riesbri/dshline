@@ -102,20 +102,11 @@ describe('what the editor shows', () => {
   it('states the session semantics verbatim and reports selection and count', () => {
     const view = mount(ready())
     const shown = view.text()
-    expect(shown).toContain('Applies to new sessions; the current session keeps its recorded policy.')
+    expect(shown).toContain('Applies from the next delegation, in every session, including this one.')
     expect(shown).toContain('Selection   on')
     expect(shown).toContain('Allowed     1 authorized model')
     expect(shown).toContain('[x] deepseek-official/deepseek-chat')
     expect(shown).toContain('[ ] opencode/kimi')
-  })
-
-  it('names the adopted generation’s workflow-route limitation in the heading', () => {
-    const shown = mount(ready()).text()
-    // The caveat stays beside the setting it qualifies; its removal condition
-    // lives next to the DESCRIPTION constant rather than in the UI.
-    expect(shown).toContain('through the subagent')
-    expect(shown).toContain('In this Harness version, explicit workflow child-route choices are outside')
-    expect(shown).toContain('this list.')
   })
 
   it('marks a saved route the catalog no longer advertises as unavailable', () => {

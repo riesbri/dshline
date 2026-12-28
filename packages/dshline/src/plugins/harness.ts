@@ -156,8 +156,8 @@ export interface AgentPresetDocument {
  * `agent-preset/selected` — and returns the id it committed.
  */
 export interface AgentPresetsSeam {
-  /** The preset id used when a session names none. */
-  readonly defaultId: string
+  /** The preset id used when a session names none, or undefined when nothing configures one. */
+  readonly defaultId: string | undefined
   /** Every declared preset, broken ones included. */
   list(): Promise<readonly AgentPresetRow[]>
   /** Resolve one preset by id; throws when no declaration supplies it. */

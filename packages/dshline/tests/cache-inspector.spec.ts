@@ -24,7 +24,6 @@
 
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { EpochHeader, RequestContext, Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
@@ -46,6 +45,7 @@ import type {
   RouteContextReading,
 } from '../src/cache/model.ts'
 import { createCacheOverlay } from '../src/cache/overlay.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /** One projection cut, carrying whatever the test wants the meter to have said. */
 function cut(values: ProjectionSnapshot['values'] = {}): ProjectionSnapshot {
@@ -55,8 +55,8 @@ function cut(values: ProjectionSnapshot['values'] = {}): ProjectionSnapshot {
 /** A session with no plugins beyond the store, for reading header events back. */
 async function session(): Promise<Session> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
-  return ctx.sessions.create()
+  await mountSessions(ctx)
+  return liveSession(ctx)
 }
 
 /** One tool schema, named. */
@@ -268,10 +268,10 @@ describe('the latest recorded route metadata', () => {
 describe('the cache inspection', () => {
   it('reads the same buckets and share `/usage` reads, from the real projection', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TokenMeter)
-    const target: Session = ctx.sessions.create()
+    const target: Session = liveSession(ctx)
     target.append('turn/start', { turn: 1 })
     target.append('step/start', { turn: 1, step: 1 })
     target.append('assistant/message', {
@@ -303,10 +303,10 @@ describe('the cache inspection', () => {
     // are a session bill, not any one route's gauge. The second route below
     // starts without a cache read, the way a real switch behaves.
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(TokenMeter)
-    const target: Session = ctx.sessions.create()
+    const target: Session = liveSession(ctx)
     const send = (
       turn: number,
       id: string,

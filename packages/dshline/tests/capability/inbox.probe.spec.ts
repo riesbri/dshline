@@ -71,11 +71,22 @@ async function mounted(): Promise<{ ctx: Context; harness: AgentLoopTestHarness 
   return { ctx, harness: await mountAgentLoopTestHarness(ctx) }
 }
 
-/** The durable boundary each inserting splice recorded, oldest first. */
+/**
+ * The boundary each message was first delivered to, oldest first.
+ *
+ * First, because a turn that ends before the model takes its input gives the
+ * message BACK, as another inserting splice at the front of `next-turn`. This
+ * mount has no model, so every turn here ends that way, and the return is not a
+ * second delivery.
+ */
 function insertTargets(agent: Agent): InboxTarget[] {
-  return agent.session.snapshotEvents()
-    .filter(event => event.type === 'agent/inbox/spliced' && event.data.inserted.length > 0)
-    .map(event => (event.data as { target: InboxTarget }).target)
+  const first = new Map<string, InboxTarget>()
+  for (const event of agent.session.snapshotEvents()) {
+    if (event.type !== 'agent/inbox/spliced') continue
+    const { target, inserted } = event.data as { target: InboxTarget; inserted: { id: string }[] }
+    for (const message of inserted) if (!first.has(message.id)) first.set(message.id, target)
+  }
+  return [...first.values()]
 }
 
 describe('capability: agent.inbox', () => {

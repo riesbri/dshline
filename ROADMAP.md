@@ -72,8 +72,7 @@ merely having a callable mutation is never enough. Under the adopted generation
 that now includes a human job stop, because the registry owns cancellation
 while `dsh-tool-jobs` owns the ledger of jobs its own tool already delivered —
 so a human kill leaves the owning agent's ordinary completion notice due. A
-continuable subagent still exposes its user-authorized interrupt, and a workflow
-run still gets nothing, because `ctx.workflowEngine` publishes `start()` alone.
+continuable subagent still exposes its user-authorized interrupt.
 
 ### 2. Jobs 2.0 — merged
 
@@ -442,9 +441,8 @@ After the relevant upstream contracts are ready, present more Harness-owned
 asynchronous work:
 
 - persistent terminals
-- workflows — done: `/work` presents Harness workflow runs, their phases, and
-  their published members, owned through this session's own durable
-  `tool-workflow/*` records
+- workflows — removed: Harness withdrew its workflow engine and tool, so `/work`
+  no longer has runs to present
 - later, Agent Teams when their upstream contract is mature enough
 ### 10. TUI extensibility
 

@@ -58,8 +58,8 @@ jobs:
       fail-fast: false
       matrix:
         # Exercise the adopted Harness generation's exact Node floor as well
-        # as current supported majors; a latest-only lane cannot prove 24.9.
-        node: ['24.9', '24', '26']
+        # as current supported majors; a latest-only lane cannot prove 24.22.3.
+        node: ['24.22.3', '24', '26']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

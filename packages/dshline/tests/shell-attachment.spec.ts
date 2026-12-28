@@ -5,7 +5,6 @@ import { Context } from '@deepseek-ai/cordis'
 import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { isAttachmentError } from '@deepseek-ai/dsh-attachment'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import type { ShellExecutor, ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
 import { stripAnsi, paint, setPalette, type Key } from '@dshline/renderer'
@@ -18,6 +17,7 @@ import { createWindowExitRequest } from '../src/window.ts'
 import type { Window } from '../src/window.ts'
 import type { AttachOutcome } from '../src/sessions/reopen.ts'
 import { RetainedCollector } from './shell-output.fixture.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -116,11 +116,11 @@ async function fixture(options: {
   startupTask?: string
 } = {}) {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(TuiSlots)
   await ctx.plugin(SkillRegistry)
   const cwd = options.cwd === null ? undefined : options.cwd ?? '/attached'
-  const session = ctx.sessions.create(undefined, { meta: cwd === undefined ? {} : { cwd } })
+  const session = liveSession(ctx, undefined, { meta: cwd === undefined ? {} : { cwd } })
   ctx.effect(() => ctx.skills.registerProvider(() => ({
     name: 'shell-spec',
     list: async () => [{

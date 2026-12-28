@@ -90,7 +90,7 @@ async function fixture(options: {
   ctx.provide('userQuestions', {} as never)
   if (options.projections !== false) {
     ctx.provide('sessionProjections', {
-      snapshot: () => CUT,
+      getProjections: () => CUT,
       onChanged: () => () => {},
     } as never)
   }

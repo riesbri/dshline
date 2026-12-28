@@ -22,8 +22,8 @@
  *
  * {@link CAPABILITY_LINKS} is a data table, not a branch per provider: an
  * entry says "rows loading THIS module resolve `config.provider` from THAT
- * registry", and the two entries there today both resolve from `ctx.subagents`
- * — one a delegation tool, one a workflow backend. Nothing here knows the name
+ * registry", and the one entry there today, a delegation tool, resolves from
+ * `ctx.subagents`. Nothing here knows the name
  * `codex` (or `spawn`, or `claude-code`); a provider is a string read out of a
  * row and looked up in a registry, and a Bundle that adds a new provider needs
  * no change here. A module this table does not cover produces no verdict at
@@ -39,13 +39,12 @@ import type { CompositionRow } from './composition.ts'
  *
  * Structural, and read through `ctx.get`, for the reason `harness.ts` states
  * for its own seams: a profile that mounts no subagent registry still starts,
- * and health simply reports nothing rather than failing to draw. `list()` is
- * the registry's own "which providers are registered" method — the same one
- * every other consumer asks.
+ * and health simply reports nothing rather than failing to draw. Asked one name
+ * at a time, because the registry looks providers up and never enumerates them.
  */
 export interface SubagentRegistrySeam {
-  /** Registered provider names, in registration order. */
-  list(): string[]
+  /** The provider registered under one name, or undefined. */
+  getProvider(name: string): unknown
 }
 
 /** Which Host registry a row's `config.provider` is resolved from. */
@@ -64,9 +63,6 @@ export const CAPABILITY_LINKS: Readonly<Record<string, CapabilityRegistry>> = {
   // runs start on. Every `subagent_*` tool row in the shipped presets is an
   // instance of this one module with a different provider.
   '@deepseek-ai/dsh-tool-subagent': 'subagents',
-  // A workflow backend, resolving a provider from the same registry — the
-  // second entry is why this is a table and not a special case.
-  '@deepseek-ai/dsh-workflow-worker-thread': 'subagents',
 }
 
 /** What the Host says about the capability one row depends on. */
@@ -86,34 +82,38 @@ export type RowHealth =
  * context without asserting that any is mounted.
  */
 export interface HostCapabilities {
-  /** Provider names `ctx.subagents` reports, or undefined when none is mounted. */
-  readonly subagentProviders: readonly string[] | undefined
+  /**
+   * Whether `ctx.subagents` has one named provider. The function is undefined
+   * when no registry is mounted, and answers undefined when it cannot be read.
+   */
+  readonly hasSubagentProvider: ((name: string) => boolean | undefined) | undefined
 }
 
 /**
  * Read the Host's capability registries once per catalog pass.
  *
- * Read per pass rather than held, matching every other reading in this domain:
- * a provider registers when its row activates, and Harness may change the
- * mounted capability set at runtime (the adopted generation's HMR service and
- * plugin manager), so a browser that cached the list could miss a provider that
+ * Asked live rather than held as a list: a provider registers when its row
+ * activates, and Harness may change the mounted capability set at runtime (its
+ * HMR service and plugin manager), so a cached answer could miss a provider that
  * just arrived or keep reporting one that is already gone.
  * @param ctx - context carrying (or not carrying) the registries.
  * @returns what each registry currently reports.
  */
 export function hostCapabilities(ctx: Context): HostCapabilities {
   const subagents = ctx.get('subagents') as SubagentRegistrySeam | undefined
-  let subagentProviders: readonly string[] | undefined
-  try {
-    subagentProviders = subagents?.list()
-  } catch {
-    // A registry that cannot answer is indistinguishable from one that is not
-    // mounted, for this module's purpose: either way there is no list to
-    // compare against, and reporting every row as broken off a failed read
-    // would be the loudest possible wrong answer.
-    subagentProviders = undefined
+  if (subagents === undefined) return { hasSubagentProvider: undefined }
+  return {
+    hasSubagentProvider: name => {
+      try {
+        return subagents.getProvider(name) !== undefined
+      } catch {
+        // A registry that cannot answer is indistinguishable from one that is
+        // not mounted, for this module's purpose: reporting every row as broken
+        // off a failed read would be the loudest possible wrong answer.
+        return undefined
+      }
+    },
   }
-  return { subagentProviders }
 }
 
 /**
@@ -127,9 +127,9 @@ export function rowHealth(row: CompositionRow, capabilities: HostCapabilities): 
   const provider = row.configProvider
   const registry = CAPABILITY_LINKS[row.name]
   if (provider === undefined || registry === undefined) return { kind: 'unknown' }
-  const available = capabilities.subagentProviders
+  const available = capabilities.hasSubagentProvider?.(provider)
   if (available === undefined) return { kind: 'unknown' }
-  return available.includes(provider)
+  return available
     ? { kind: 'satisfied', provider }
     : { kind: 'missing', registry, provider }
 }
@@ -161,7 +161,7 @@ export function unbackedWhileEnabled(row: CompositionRow, health: RowHealth): bo
  * restart, then enable the row).
  *
  * "unavailable in this Host" and not "not installed in this profile", which is
- * the wording this first shipped with and could not support. `list()` reports
+ * the wording this first shipped with and could not support. The registry answers
  * which providers are REGISTERED in the running process. A package can be
  * installed in the profile and still not appear — its row disabled, its own
  * dependency missing, the Host booted before it was added — so naming

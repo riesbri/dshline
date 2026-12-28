@@ -124,7 +124,7 @@ Start a line with `!` to run a shell command yourself, without asking the model:
 
 Leading whitespace before `!` is accepted. Only that prefix is removed; everything after `!`, including trailing whitespace, is preserved. Bare `!` (or only whitespace after it) gives a local hint and never reaches the model. This is not a slash command and adds nothing to the `/` menu. When shell capability is available and there is enough room, the idle empty composer adds `! shell` after `/ menu`; narrower or busy hints stay unchanged.
 
-The command runs in the attached session's current execution directory, including after a resume or a native `working_directory` change, with its current Harness sandbox policy. This can differ from the original project recorded in the session header; changing directory does not expand permissions. An unavailable shell or a sandbox-capable executor without policy authority is a local error. A denial never triggers automatic escalation: use `/permission` deliberately, then submit the command again if you want to retry.
+The command runs in the attached session's current execution directory, including after a resume or a workspace change made by Harness, with its current Harness sandbox policy. This can differ from the original project recorded in the session header; changing directory does not expand permissions. An unavailable shell or a sandbox-capable executor without policy authority is a local error. A denial never triggers automatic escalation: use `/permission` deliberately, then submit the command again if you want to retry.
 
 Each command is a one-shot, non-login, non-PTY execution with stdin closed. `cd`, exported variables, and shell functions do not persist between commands. Interactive editors and password prompts are not supported. Harness selects the platform shell and keeps its scrubbed environment: Bash sets `TERM=dumb`, while PowerShell does not override `TERM`. Both disable color and set `PAGER`/`GIT_PAGER` to `cat`. Direct human commands do not receive the managed `DSH_*` overlay used by model tool executions.
 
@@ -256,7 +256,7 @@ Type `/` to see the commands your agent actually has. They come from two places.
 | `/timing` | `on` or `off` for the persistent live turn-timing panel; bare flips it |
 | `/enter` | What plain `enter` does while a turn is running: `queue` or `steer`; bare asks. See [Queue or steer](#queue-or-steer) |
 | `/theme` | Choose the colour palette. Takes a name (`/theme ember`) or opens a picker |
-| `/work` | Open a bounded live view of active Harness workflows, subagents, and jobs |
+| `/work` | Open a bounded live view of active Harness subagents and jobs |
 | `/subagents` | Browse this session's durable subagent conversations, inspect one without resuming it, and continue a continuable child. Also reachable with `c` from `/work` |
 | `/context` | Open a bounded view of what is occupying the model's context, and the largest entries in it |
 | `/cache` | Open a bounded read-only view of this session's provider cache accounting and the latest request header Harness recorded |
@@ -1090,23 +1090,15 @@ No Harness session corpus is mounted in this profile.
 
 `/work` opens a temporary bounded overlay: dshline's live view of what Harness
 is running for this session. It reads the generic Harness `ctx.jobs` and
-`ctx.subagents` capabilities when the profile mounted them, plus the workflow
-records the `workflow` tool writes into this session's own log; a profile with
-neither of those two capabilities still boots, and the overlay says Work is
+`ctx.subagents` capabilities when the profile mounted them; a profile with
+neither still boots, and the overlay says Work is
 unavailable. It never
 switches screens or rewrites the transcript, so closing it returns to the same
 native terminal scrollback.
 
-Workflows, subagents, and jobs stay in separate sections because they are
-separate Harness authorities, and dshline does not guess that two capability
-records describe the same operation. The one relationship it does show is
-published rather than guessed: a workflow member carries the `childId` of the
-subagent it started, so that child appears under its workflow instead of a
-second time in the flat Subagents section. A workflow run has no control here at
-all, because `ctx.workflowEngine` hands a run handle only to the caller that
-started it. The status line's `work` segment counts what this overlay shows, so a
-child presented under its workflow is not also counted as a loose subagent
-there.
+Subagents and jobs stay in separate sections because they are separate Harness
+authorities, and dshline does not guess that two capability records describe the
+same operation. The status line's `work` segment counts what this overlay shows.
 
 `/work` shows ACTIVE work and nothing else. A job appears while it is `running`
 or `stopping`, and the instant it settles — completed, failed, or killed — its
@@ -1207,34 +1199,19 @@ the child's own latest logged request envelope once it has made a request, and
 from the options it was created with before that; a route change is simply a
 later envelope. A run with no in-process child gets no model row at all.
 
-A workflow row names the run, its newest `phase(...)` narration, how many of
-its members are still open, and how many it has started. There is no
-denominator: `meta.phases` declares progress vocabulary, not how many
-subagents a script will start, so there is no truthful total to divide by, and
-calls a script has not made yet are not listed as pending.
-
 `↵` opens the selected row. Everything below the overview is a list too: `↑`
 and `↓` move the highlight through the facts of a detail view, `home` and `end`
 jump to its ends, and the view scrolls to follow the cursor. A focused row does
 not have to be actionable — `↵` on a plain fact does nothing rather than
-inventing an action — while a workflow member whose child is still live opens
-that child's own subagent view. `esc` returns exactly one level, so a member
-reached from a workflow returns to that workflow; `esc` from the overview
+inventing an action. `esc` returns exactly one level, and `esc` from the overview
 closes Work, leaving the transcript untouched.
 
-A workflow view shows the run's description when the live engine published it,
-its state, its newest narration, and its members grouped under the exact phase
-each was recorded with. The phases come from the member records, not from the
-script's declared `meta.phases`: a declared phase no member has entered would
-read as pending work, and no such work has been published. A member whose child
-is live shows that child's own activity and model route, from the child's state
-rather than from anything the script declared about the phase. A subagent view
+A subagent view
 leads with what
 the child is doing and what it is doing it to, then its model and reasoning
 effort when its route carries them, its backend, how long it has worked, its
 token total when that figure is attributable to it, and its mode
-(`continuable`/`one-shot`/`external`), then its workflow, phase, and member label
-when that relationship is authoritative, and finally the identities a report
+(`continuable`/`one-shot`/`external`), and finally the identities a report
 needs: durable session id, live Agent status, session residency, child
 sessions, lifecycle run id, and whether the run published an in-process child.
 While a locally observable child is answering, the view also shows one bounded
@@ -1309,11 +1286,8 @@ external activation; Harness still owns settlement. A one-shot subagent does not
 including authorization failures, are shown briefly in the overlay rather
 than discarded.
 
-A workflow leaves the view when Harness says it is finished: the engine's stop
-reason appears on the row, and the row itself goes when the tool closes its
-durable record, after the run and its children are quiescent. `/work` is a live
-surface rather than a workflow history — the durable records stay in the
-session log, where a reopened session replays them.
+`/work` is a live surface rather than a history of work: what a child or job did
+stays in the session log.
 
 ### Todos
 
@@ -1997,10 +1971,7 @@ The whole selection is stored together — route and reasoning level — because
 A delegated subagent normally inherits the route the driving model is already
 using. Harness can instead let the driving model choose a different route for a
 child it starts through the subagent tool, and for that path it will only let it
-choose a route you have authorized. For the Harness version dshline currently
-targets, that allowlist does not cover explicit route choices made inside the
-`workflow` tool: a workflow script that names a child route reaches the same
-child routing without passing this list. That authorization is a Harness
+choose a route you have authorized. That authorization is a Harness
 setting, not a per-session decision:
 
 ```
@@ -2014,8 +1985,8 @@ current-Agent model picker
 `ctrl-k` opens the **Subagent models** editor. Nothing is written until you
 press `s`; `esc` discards the draft. The editor shows:
 
-- `Selection on/off` — whether newly composed top-level sessions receive
-  model-selectable delegation from the subagent tool at all.
+- `Selection on/off` — whether the subagent tool lets the driving model name a
+  child's route at all.
 - `Allowed` — the exact `provider/model` routes the subagent tool's delegations
   may request for a child. With selection on it reads `N authorized models`;
   with selection off it reads `N saved models · inactive`, or `no saved models`
@@ -2034,13 +2005,10 @@ its own — press `s` again to write it, or `esc` to discard.
 
 It is an allowlist for explicit choices made through the subagent tool, and it
 does not force subagents onto those models: a delegation that names no route
-still inherits the parent's, whether or not that route is listed. For the
-Harness version dshline targets, it does not cover explicit route choices made
-inside the `workflow` tool. It is not a cost router, and it never selects
-DeepSeek for you. The change applies to new sessions; the current session keeps
-the policy it recorded when it was composed, a session that was already running
-or resumed does not change because of this editor, and a child session inherits
-exactly its parent's recorded policy.
+still inherits the parent's, whether or not that route is listed. It is not a cost router, and it never selects
+DeepSeek for you. The change applies from the next delegation, in every session
+including the one you are in; a child that is already running keeps the route it
+started with.
 
 ### While a turn is running
 

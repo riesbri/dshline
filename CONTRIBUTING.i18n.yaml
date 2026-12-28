@@ -2,5 +2,5 @@
 # as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-docs --write CONTRIBUTING.md
-CONTRIBUTING.md: 7230ffde6d634263740594be0241a91d25e81a76
-CONTRIBUTING.zh.md: 0a912cef072e50e7784da285b5ae7e0beece7564
+CONTRIBUTING.md: cc187f483c4e493654a27bbe64b248395f268f17
+CONTRIBUTING.zh.md: 1327ac608333b4ee208a8ceb61c967ccf26b4fcc

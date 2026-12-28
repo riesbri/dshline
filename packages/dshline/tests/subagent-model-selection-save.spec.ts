@@ -381,7 +381,7 @@ describe('saving the draft', () => {
       },
     ])
     await vi.waitFor(() => { expect(view.stack.depth()).toBe(0) })
-    expect(view.committed.join('\n')).toContain('applies to new sessions; current session unchanged')
+    expect(view.committed.join('\n')).toContain('applies from the next delegation, in every session')
     await view.running
   })
 
@@ -721,7 +721,7 @@ describe('a retired initiating gesture', () => {
     expect(settings.stored().enabled).toBe(false)
     // ...and a retired epoch commits no acknowledgement into a transcript it no
     // longer owns.
-    expect(view.committed.join('\n')).not.toContain('applies to new sessions')
+    expect(view.committed.join('\n')).not.toContain('applies from the next delegation')
     expect(view.stack.depth()).toBe(0)
   })
 })

@@ -8,7 +8,7 @@ import { SessionProjectionObserver } from '../src/projections/observer.ts'
 /** A small registry fake that exposes only the observer contract. */
 function registry(snapshot: ProjectionSnapshot = { asOfSeq: -1, values: {} }): {
   registry: {
-    snapshot: (session: Session) => ProjectionSnapshot
+    getProjections: (session: Session) => ProjectionSnapshot
     onChanged: (listener: (session: Session) => void) => () => void
   }
   change: (session: Session) => void
@@ -16,7 +16,7 @@ function registry(snapshot: ProjectionSnapshot = { asOfSeq: -1, values: {} }): {
   let listener: ((session: Session) => void) | undefined
   return {
     registry: {
-      snapshot: () => snapshot,
+      getProjections: () => snapshot,
       onChanged: next => {
         listener = next
         return () => { listener = undefined }

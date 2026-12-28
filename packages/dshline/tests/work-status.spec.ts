@@ -6,16 +6,15 @@
  *
  * - the SEGMENT must be exactly what `workSummary(work.snapshot())` said. The
  *   narrow read is an optimization, so the text it produces is checked against
- *   the text the full projection produces, over every combination of jobs, loose
- *   subagents, workflow-owned children, and absent optional capabilities;
+ *   the text the full projection produces, over every combination of jobs,
+ *   subagents, and absent optional capabilities;
  * - the READ must be cheap. Every enrichment the row path reaches for — the
  *   child's route fold, its child projection cut, its inherited-event count — is
  *   instrumented, and the doubles are proven live by first showing the full
  *   snapshot driving all three.
  *
  * The doubles double as the live-change evidence. Nothing is memoized between
- * calls, so a job settling, a subagent starting or ending, and a workflow member
- * moving are all visible on the very next read, with no invalidation step of
+ * calls, so a job settling and a subagent starting or ending are both visible on the very next read, with no invalidation step of
  * this frontend's own in between.
  * @module dshline/tests/work-status
  */
@@ -26,20 +25,16 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
-import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentRunId } from '@deepseek-ai/dsh-subagent'
 import type { SubagentRunEndInfo, SubagentRunInfo, SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { HarnessWork } from '../src/work/index.ts'
 import type { WorkCapabilities } from '../src/work/index.ts'
 import { workSummary } from '../src/work/model.ts'
-import type { WorkflowMeta, WorkflowObservation } from '@deepseek-ai/dsh-workflow/types'
 
 /** The session every count in this file belongs to. */
 const ROOT = SessionId('root')
-
-/** The validated meta a live run publishes on every one of its events. */
-const META: WorkflowMeta = { name: 'repo-audit', description: 'Audit Work', phases: [] }
 
 /** The exact listener `HarnessWork` registers for a `subagent/start` edge. */
 type StartListener = Parameters<NonNullable<WorkCapabilities['onSubagentStart']>>[0]
@@ -147,9 +142,9 @@ function childAgent(enrichment: Enrichment): Agent {
 }
 
 /** A child projection seam that records every cut it is asked for. */
-function projectionSeam(enrichment: Enrichment): { snapshot: () => ProjectionSnapshot } {
+function projectionSeam(enrichment: Enrichment): { getProjections: () => ProjectionSnapshot } {
   return {
-    snapshot: (): ProjectionSnapshot => {
+    getProjections: (): ProjectionSnapshot => {
       enrichment.projections += 1
       return CHILD_CUT
     },
@@ -162,8 +157,6 @@ interface DriverOptions {
   readonly jobs?: JobsSeam
   /** Whether the subagent runtime and its lifecycle edges are composed. */
   readonly subagents?: boolean
-  /** Whether durable workflow records are folded for this session. */
-  readonly workflows?: boolean
   /** Whether a live in-process child resolves through the agent registry. */
   readonly child?: boolean
   /** Whether the child projection registry is composed. */
@@ -179,39 +172,10 @@ interface Driver {
   start: (id: string, runId: string) => void
   /** Close one, as `subagent/end` would. */
   end: (id: string, runId: string) => void
-  /** Append a durable workflow record to the attached session's log. */
-  append: (event: SessionEvent) => void
-  /** Deliver live workflow enrichment for a run this session already owns. */
-  observe: (runId: string, observation: WorkflowObservation) => void
   /** Forget the recorded enrichment, so one read can be measured alone. */
   reset: () => void
   /** The instrumentation itself, shared with the doubles that fill it. */
   readonly enrichment: Enrichment
-}
-
-/** One durable `tool-workflow/*` record, in the shape the fold reads. */
-function record(type: string, data: unknown): SessionEvent {
-  return { type, seq: 1, time: 1_000, data } as unknown as SessionEvent
-}
-
-/** Open an owned run in the attached session's log. */
-function runStart(runId: string, name = 'audit'): SessionEvent {
-  return record('tool-workflow/run-start', { runId, name })
-}
-
-/** The durable record that takes a run out of the projection entirely. */
-function runEnd(runId: string): SessionEvent {
-  return record('tool-workflow/run-end', { runId })
-}
-
-/** Publish one member of an owned run, bound to a durable child session. */
-function agentStart(runId: string, childId: string, seq = 1): SessionEvent {
-  return record('tool-workflow/agent-start', { runId, seq, label: 'architecture', childId })
-}
-
-/** Settle one member of an owned run. */
-function agentEnd(runId: string, seq = 1): SessionEvent {
-  return record('tool-workflow/agent-end', { runId, seq, outcome: 'completed' })
 }
 
 /**
@@ -228,8 +192,6 @@ function driver(options: DriverOptions = {}): Driver {
     : ({ listDescendants: async () => [] } as unknown as SubagentRuntime)
   let started: StartListener | undefined
   let ended: EndListener | undefined
-  let append: (session: Session, event: SessionEvent) => void = () => {}
-  let observe: (runId: string, observation: WorkflowObservation) => void = () => {}
   const agent = {
     session: { id: ROOT, header: { cwd: '/ws' } },
     ctx,
@@ -253,25 +215,6 @@ function driver(options: DriverOptions = {}): Driver {
       ? { agents: { get: () => childAgent(enrichment) } as never }
       : {},
     ...projections === undefined ? {} : { projections },
-    ...options.workflows === false
-      ? {}
-      : {
-        workflows: {
-          session: agent.session,
-          onSessionEvent: listener => {
-            append = listener
-            return () => { append = () => {} }
-          },
-          // The live `workflow/*` feed, which is ENRICHMENT: it may report a run's
-          // result before the durable records of its members' endings exist, and a
-          // test has to be able to reproduce that ordering.
-          onWorkflowObservation: listener => {
-            observe = (runId, observation) => { listener(runId, META, observation) }
-            return () => { observe = () => {} }
-          },
-          invalidate: () => {},
-        },
-      },
   })
   return {
     work,
@@ -294,8 +237,6 @@ function driver(options: DriverOptions = {}): Driver {
       }
       ended?.(info)
     },
-    append: event => { append(agent.session, event) },
-    observe: (runId, observation) => { observe(runId, observation) },
     reset: () => { enrichment.routes = 0; enrichment.projections = 0; enrichment.inherited = 0 },
     enrichment,
   }
@@ -308,7 +249,7 @@ async function settled(): Promise<void> {
 }
 
 describe('the status line work segment', () => {
-  it('agrees with the full snapshot across jobs, loose children, and workflow members', async () => {
+  it('agrees with the full snapshot across jobs and children', async () => {
     // Each case arranges a state, then asks the two readers the same question.
     // The row path is the reference: it is the text the footer drew before, and
     // the narrow read has to be indistinguishable from it in every one. The job
@@ -324,53 +265,15 @@ describe('the status line work segment', () => {
       ['three jobs', [view({ id: JobId('a') }), view({ id: JobId('b') }), view({ id: JobId('c') })], () => {}],
       ['a settled job is not work', [view({ status: 'completed' })], () => {}],
       ['a stopping job still is', [view({ status: 'stopping' })], () => {}],
-      ['one loose subagent', [], drive => { drive.start('child', 'r1') }],
-      ['three loose subagents', [], drive => {
+      ['one subagent', [], drive => { drive.start('child', 'r1') }],
+      ['three subagents', [], drive => {
         drive.start('a', 'ra')
         drive.start('b', 'rb')
         drive.start('c', 'rc')
       }],
-      ['a workflow and no children yet', [], drive => { drive.append(runStart('run-1')) }],
-      ['a workflow whose member is the live child', [], drive => {
-        drive.append(runStart('run-1'))
-        drive.append(agentStart('run-1', 'child'))
-        drive.start('child', 'r1')
-      }],
-      ['a workflow, a claimed child, and a loose one', [], drive => {
-        drive.append(runStart('run-1'))
-        drive.append(agentStart('run-1', 'child'))
-        drive.start('child', 'r1')
-        drive.start('loose', 'r2')
-      }],
-      ['two members of one run, both live', [], drive => {
-        drive.append(runStart('run-1'))
-        drive.append(agentStart('run-1', 'a', 1))
-        drive.append(agentStart('run-1', 'b', 2))
-        drive.start('a', 'r1')
-        drive.start('b', 'r2')
-      }],
-      ['a settled member releases its claim', [], drive => {
-        drive.append(runStart('run-1'))
-        drive.append(agentStart('run-1', 'child'))
-        drive.append(agentEnd('run-1'))
-        drive.start('child', 'r1')
-      }],
-      ['a settled run releases every claim', [], drive => {
-        drive.append(runStart('run-1'))
-        drive.append(agentStart('run-1', 'child'))
-        drive.append(record('tool-workflow/run-end', { runId: 'run-1' }))
-        drive.start('child', 'r1')
-      }],
-      ['a live child no workflow claims', [], drive => { drive.start('child', 'r1') }],
-      ['two workflows', [], drive => {
-        drive.append(runStart('run-1', 'one'))
-        drive.append(runStart('run-2', 'two'))
-      }],
       ['everything at once', [view({ id: JobId('a') }), view({ id: JobId('b') })], drive => {
-        drive.append(runStart('run-1'))
-        drive.append(agentStart('run-1', 'child'))
         drive.start('child', 'r1')
-        drive.start('loose', 'r2')
+        drive.start('other', 'r2')
       }],
     ]
     for (const [name, jobViews, arrange] of cases) {
@@ -384,32 +287,13 @@ describe('the status line work segment', () => {
     }
   })
 
-  it('counts a workflow once and never a child it already presents', async () => {
-    const drive = driver({})
-    await settled()
-    drive.append(runStart('run-1'))
-    drive.append(agentStart('run-1', 'child'))
-    drive.start('child', 'r1')
-    // One child, shown under its workflow: the segment names the workflow.
-    expect(drive.work.summary()).toBe('1 workflow')
-    // A second, unclaimed child counts as itself.
-    drive.start('loose', 'r2')
-    expect(drive.work.summary()).toBe('1 workflow · 1 subagent')
-    // Settling the member releases the claim, and the child is counted again.
-    drive.append(agentEnd('run-1'))
-    expect(drive.work.summary()).toBe('1 workflow · 2 subagents')
-    drive.work.dispose()
-  })
-
-  it('keeps jobs, subagents, and workflows as three separate authorities', async () => {
+  it('keeps jobs and subagents as two separate authorities', async () => {
     const seams = jobsSeam([view()])
     const drive = driver({ jobs: seams })
     await settled()
     expect(drive.work.summary()).toBe('1 job')
     drive.start('child', 'r1')
     expect(drive.work.summary()).toBe('1 subagent · 1 job')
-    drive.append(runStart('run-1'))
-    expect(drive.work.summary()).toBe('1 workflow · 1 subagent · 1 job')
     drive.work.dispose()
   })
 
@@ -417,8 +301,6 @@ describe('the status line work segment', () => {
     const drive = driver({ child: true, projections: true })
     await settled()
     drive.start('child', 'r1')
-    drive.append(runStart('run-1'))
-    drive.append(agentStart('run-1', 'child'))
 
     // The doubles are live: the row path drives all three, every time it runs.
     drive.reset()
@@ -429,7 +311,7 @@ describe('the status line work segment', () => {
 
     // The count drives none of them.
     drive.reset()
-    expect(drive.work.summary()).toBe('1 workflow')
+    expect(drive.work.summary()).toBe('1 subagent')
     expect(drive.enrichment).toEqual({ routes: 0, projections: 0, inherited: 0 })
     drive.work.dispose()
   })
@@ -455,79 +337,13 @@ describe('the status line work segment', () => {
     expect(drive.work.summary()).toBe('2 subagents · 1 job')
     drive.end('other', 'r2')
     expect(drive.work.summary()).toBe('1 subagent · 1 job')
-
-    // A workflow opens and claims that child, so it is counted under the workflow
-    // and not again as a loose subagent — and settling the member releases the
-    // claim on the very next read, with nothing of this frontend's own to
-    // invalidate in between.
-    drive.append(runStart('run-1'))
-    drive.append(agentStart('run-1', 'child'))
-    expect(drive.work.summary()).toBe('1 workflow · 1 job')
-    drive.append(agentEnd('run-1'))
-    expect(drive.work.summary()).toBe('1 workflow · 1 subagent · 1 job')
     drive.work.dispose()
   })
 
   it('reports nothing when the optional seams are absent entirely', async () => {
-    const drive = driver({ subagents: false, workflows: false })
+    const drive = driver({ subagents: false })
     await settled()
     expect(drive.work.summary()).toBeUndefined()
-    expect(drive.work.summary()).toBe(workSummary(drive.work.snapshot()))
-    drive.work.dispose()
-  })
-})
-
-describe('a run that reports its result before its members end', () => {
-  /**
-   * One durable member, a live child, and the settlement order upstream allows.
-   *
-   * `state` comes from the live `workflow/end` observation, while membership and a
-   * member's ending are durable records, and child endings can be synthesized
-   * while `dispose()` reaches quiescence — so a run can report a result and still
-   * owe a member's ending. The claim follows the member, not the report.
-   * @param reason - the terminal reason the run reports.
-   * @returns a driver part-way through that ordering, claim still held.
-   */
-  async function midSettlement(reason: 'completed' | 'cancelled'): Promise<Driver> {
-    const drive = driver({})
-    await settled()
-    drive.append(runStart('run-1'))
-    drive.append(agentStart('run-1', 'child'))
-    drive.start('child', 'r1')
-    expect(drive.work.summary()).toBe('1 workflow')
-    // The live result, with no durable member ending yet and the child still live.
-    drive.observe('run-1', { kind: 'end', stopReason: reason, agentsStarted: 1 })
-    return drive
-  }
-
-  it('keeps the child claimed while its member has not ended', async () => {
-    const drive = await midSettlement('completed')
-    // The workflow's own row still presents that child, so the count must not also
-    // offer it as loose: that is one Harness child reported as two pieces of work.
-    expect(drive.work.summary()).toBe('1 workflow')
-    expect(drive.work.summary()).toBe(workSummary(drive.work.snapshot()))
-    expect(drive.work.snapshot().workflows[0]?.members[0]?.subagent?.id).toBe('child')
-    drive.work.dispose()
-  })
-
-  it('keeps the child claimed for a cancellation too', async () => {
-    // Cancellation is where synthesized member endings are most likely, so the live
-    // report and the durable records are furthest apart here.
-    const drive = await midSettlement('cancelled')
-    expect(drive.work.summary()).toBe('1 workflow')
-    expect(drive.work.summary()).toBe(workSummary(drive.work.snapshot()))
-    drive.work.dispose()
-  })
-
-  it('releases the claim when the member ends, and the run when it ends', async () => {
-    const drive = await midSettlement('completed')
-    // The durable member ending releases the claim, not the live report above.
-    drive.append(agentEnd('run-1'))
-    expect(drive.work.summary()).toBe('1 workflow · 1 subagent')
-    expect(drive.work.summary()).toBe(workSummary(drive.work.snapshot()))
-    // And the durable run ending takes the workflow away entirely.
-    drive.append(runEnd('run-1'))
-    expect(drive.work.summary()).toBe('1 subagent')
     expect(drive.work.summary()).toBe(workSummary(drive.work.snapshot()))
     drive.work.dispose()
   })

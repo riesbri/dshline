@@ -1,19 +1,13 @@
 /**
  * Small, presentation-facing vocabulary for Harness work.
  *
- * These rows are snapshots of capability-owned records. Jobs, subagents, and
- * workflow runs remain a discriminated union because their identifiers,
- * lifecycle facts, and human controls come from different Harness authorities;
- * a shared shape would imply a relationship Harness never publishes.
- *
- * The ONE correlation this module accepts is the workflow member's
- * `childId` — the subagent-seam session id Harness itself publishes on
- * `workflow/agent-start` and in the durable `tool-workflow/agent-start`
- * record. Everything else stays separate.
+ * These rows are snapshots of capability-owned records. Jobs and subagents
+ * remain a discriminated union because their identifiers, lifecycle facts, and
+ * human controls come from different Harness authorities; a shared shape would
+ * imply a relationship Harness never publishes.
  * @module dshline/work/model
  */
 
-import type { WorkflowAgentOutcome, WorkflowStopReason } from '@deepseek-ai/dsh-workflow/types'
 import type { SubagentListEntry } from '@deepseek-ai/dsh-subagent'
 import type { ActivityWord } from '../activity.ts'
 
@@ -177,78 +171,14 @@ export interface SubagentWorkItem extends WorkItemBase {
   readonly interruptible: boolean
 }
 
-/**
- * One published `agent()` call of an owned workflow run.
- *
- * Every field is a durable `tool-workflow/agent-start` / `agent-end` fact.
- * A call the provider never published emits no record at all, so this list is
- * never padded with invented pending members.
- */
-export interface WorkflowMemberItem {
-  /** 1-based sequence number of the `agent()` call inside its run. */
-  readonly seq: number
-  /** The member's display label, verbatim from the record. */
-  readonly label: string
-  /**
-   * The phase the member belongs to, exactly as recorded. Absent and empty are
-   * DIFFERENT groups: the record omits the field for an unphased call, and an
-   * empty title is a phase the script actually named that way.
-   */
-  readonly phase?: string
-  /** The child agent's id on the subagent seam — Harness's own correlation. */
-  readonly childId: string
-  /** How the call settled; absent while it is still open. */
-  readonly outcome?: WorkflowAgentOutcome
-  /**
-   * The live subagent row this member's `childId` resolves to, when an open
-   * lifecycle epoch for that exact child session exists right now. This is the
-   * only place Work joins two authorities, and only on a Harness-published id.
-   */
-  readonly subagent?: SubagentWorkItem
-}
-
-/** One workflow run owned by the attached session, from its durable records. */
-export interface WorkflowWorkItem extends WorkItemBase {
-  /** The capability authority that owns this record. */
-  readonly source: 'workflow'
-  /** The run id; also this row's identity. */
-  readonly id: string
-  /** The workflow's `meta.name`, recorded durably when the run opened. */
-  readonly label: string
-  /** `meta.description`, available only from live `workflow/*` enrichment. */
-  readonly description?: string
-  /** The newest `phase(title)` narration, from live enrichment. */
-  readonly phase?: string
-  /** The newest `log(message)` narration, from live enrichment. */
-  readonly log?: string
-  /**
-   * `running` until the engine reports a stop reason. A settled run keeps its
-   * row only until its durable `tool-workflow/run-end` closes the record, so
-   * the terminal state is visible without any timer owning it.
-   */
-  readonly state: 'running' | WorkflowStopReason
-  /** The run's published members, in record order. */
-  readonly members: readonly WorkflowMemberItem[]
-  /** `agentsStarted` from the live `workflow/end` payload, once it settled. */
-  readonly agentsStarted?: number
-  /** The engine publishes no run handle to a UI, so Work exposes no control. */
-  readonly interruptible: false
-}
-
 /** A unit of active work the terminal can present. */
-export type WorkItem = JobWorkItem | SubagentWorkItem | WorkflowWorkItem
+export type WorkItem = JobWorkItem | SubagentWorkItem
 
 /** The current projection of the optional work capabilities. */
 export interface WorkSnapshot {
   /** Whether either optional work capability is available. */
   readonly available: boolean
-  /** Workflow runs this session's own durable records prove it owns. */
-  readonly workflows: readonly WorkflowWorkItem[]
-  /**
-   * Every active subagent lifecycle epoch, workflow members included. The
-   * projection reports each authority in full; grouping a member under its
-   * workflow is a presentation decision, made where the rows are drawn.
-   */
+  /** Every active subagent lifecycle epoch. */
   readonly subagents: readonly SubagentWorkItem[]
   /** Current job-registry snapshots that have not settled. */
   readonly jobs: readonly JobWorkItem[]
@@ -277,17 +207,14 @@ export interface WorkInterruptResult {
  * dshline holds EVIDENCE of running computation, which today means a live
  * in-process child Agent whose status is `running`. `active` means a lifecycle
  * exists while its internals are not observable, and `record` means a
- * background registry record exists, which is weaker still. Terminal marks
- * report a settlement Harness published.
+ * background registry record exists, which is weaker still. There is no
+ * terminal mark: `/work` is active-only, so a settled row leaves instead.
  */
 export type WorkMark =
   | 'executing'
   | 'active'
   | 'record'
   | 'stopping'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
 
 /**
  * The one-line route text a row shows for a live local child.
@@ -340,126 +267,30 @@ export function subagentDuration(
 }
 
 /**
- * Whether an open workflow member is observably executing right now.
- * @param member - one published workflow member.
- * @returns true only with a joined live child Agent that Harness says is running.
- */
-function memberExecuting(member: WorkflowMemberItem): boolean {
-  return member.outcome === undefined && member.subagent?.busy === true
-}
-
-/**
- * Classify one workflow member's mark.
- * @param member - one published workflow member.
- * @returns the mark its recorded outcome and joined child justify.
- */
-export function memberMark(member: WorkflowMemberItem): WorkMark {
-  switch (member.outcome) {
-    case 'completed':
-      return 'completed'
-    case 'failed':
-      return 'failed'
-    case 'cancelled':
-      return 'cancelled'
-    default:
-      return memberExecuting(member) ? 'executing' : 'active'
-  }
-}
-
-/**
  * Classify one Work row's mark from the authority that owns it.
  *
  * A Job in `running` is deliberately NOT animated: the registry record says a
- * producer holds the job, not that computation is being observed. A workflow
- * animates only while one of its own members does, because the engine publishes
- * no execution signal of its own between `agent()` calls.
+ * producer holds the job, not that computation is being observed.
  * @param item - the row to classify.
  * @returns the mark the row's authoritative facts justify.
  */
 export function workMark(item: WorkItem): WorkMark {
   if (item.source === 'job') return item.state === 'stopping' ? 'stopping' : 'record'
-  if (item.source === 'subagent') return item.busy === true ? 'executing' : 'active'
-  switch (item.state) {
-    case 'completed':
-      return 'completed'
-    case 'error':
-      return 'failed'
-    case 'cancelled':
-      return 'cancelled'
-    default:
-      return item.members.some(memberExecuting) ? 'executing' : 'active'
-  }
+  return item.busy === true ? 'executing' : 'active'
 }
 
 /**
- * Members of an owned workflow whose child is live right now.
- *
- * Presentation uses this to show a workflow's own subagents under the workflow
- * instead of a second time in the flat Subagents section, and the status line's
- * count uses it so the two cannot disagree. It is a join on Harness's `childId`,
- * so the two rows are provably the same child, and a settled MEMBER releases
- * its claim.
- *
- * The run's own state is deliberately not consulted, because this mirrors the
- * join {@link WorkflowWorkItem} rows already carry: a member is presented under
- * its workflow until that member's durable `agent-end` record says otherwise, and
- * `state` only reports what the live `workflow/end` observation claimed — which
- * can arrive while child endings are still being synthesized during `dispose()`.
- * Gating on it made the same child count as loose for as long as that window
- * lasted, while the row above it still presented it: one child, two pieces of
- * work. The durable `tool-workflow/run-end` record is what ends a run's claim on
- * everything it started.
- * @param workflows - the owned workflow rows.
- * @returns child session ids currently presented by a workflow.
- */
-export function workflowClaimedChildren(workflows: readonly WorkflowWorkItem[]): ReadonlySet<string> {
-  const claimed = new Set<string>()
-  for (const workflow of workflows) {
-    for (const member of workflow.members) {
-      if (member.outcome === undefined && member.subagent !== undefined) claimed.add(member.childId)
-    }
-  }
-  return claimed
-}
-
-/**
- * Active subagents no owned workflow is already presenting.
- *
- * The single rule behind both the overview's Subagents section and the status
- * summary's subagent count. Having one function is the point: a child shown
- * under its workflow and also counted as a loose subagent would report two
- * pieces of work where Harness published one child.
- * @param snapshot - current work projection.
- * @returns the subagent epochs no workflow member claims.
- */
-export function looseSubagents(snapshot: WorkSnapshot): readonly SubagentWorkItem[] {
-  const claimed = workflowClaimedChildren(snapshot.workflows)
-  return claimed.size === 0 ? snapshot.subagents : snapshot.subagents.filter(item => !claimed.has(item.id))
-}
-
-/**
- * The three counts a status line prints about active work.
+ * The two counts a status line prints about active work.
  *
  * A count, not a row: a footer segment says `2 subagents`, and every fact it
  * would take to build those rows — a child's activity fold, its route, its
- * projection cut, a member's label — is presentation detail the segment has no
- * column for. The two readers in this module are therefore separate on purpose,
- * one feeding the other: {@link workSummary} counts a `WorkSnapshot`, and
- * `HarnessWork.summary()` counts the same three things straight from the
- * services — and both take the subagent count from {@link looseSubagents}, so
- * the two cannot reach a different answer about the same moment.
+ * projection cut — is presentation detail the segment has no column for. The two
+ * readers are therefore separate on purpose, one feeding the other:
+ * {@link workSummary} counts a `WorkSnapshot`, and `HarnessWork.summary()`
+ * counts the same two things straight from the services.
  */
 export interface WorkCounts {
-  /** Owned workflow runs, each counting once. */
-  readonly workflows: number
-  /**
-   * Active subagents no workflow currently presents.
-   *
-   * "Presents" is the run's own presentation, and it does not end when the run
-   * reports a result: an unsettled durable member with a live child is still
-   * presented under that workflow, so it is claimed. See
-   * {@link workflowClaimedChildren}.
-   */
+  /** Active subagent lifecycle epochs. */
   readonly subagents: number
   /** Active jobs. */
   readonly jobs: number
@@ -468,18 +299,15 @@ export interface WorkCounts {
 /**
  * Build the optional work summary without abbreviating its counts.
  *
- * The ONE place the three counts become status text, so a reader that counted
- * them a different way and one that built the rows first cannot disagree: a
- * workflow counts once as its own authority, and its live members are counted
- * there rather than a second time as subagents.
- * @param counts - the three counts as the authorities report them.
+ * The ONE place the two counts become status text, so a reader that counted
+ * them a different way and one that built the rows first cannot disagree.
+ * @param counts - the two counts as the authorities report them.
  * @returns a whole-segment status label, or undefined when there is no work.
  */
 export function formatWorkCounts(counts: WorkCounts): string | undefined {
-  const { workflows, subagents, jobs } = counts
-  if (workflows === 0 && subagents === 0 && jobs === 0) return undefined
+  const { subagents, jobs } = counts
+  if (subagents === 0 && jobs === 0) return undefined
   const parts: string[] = []
-  if (workflows > 0) parts.push(`${String(workflows)} ${workflows === 1 ? 'workflow' : 'workflows'}`)
   if (subagents > 0) parts.push(`${String(subagents)} ${subagents === 1 ? 'subagent' : 'subagents'}`)
   if (jobs > 0) parts.push(`${String(jobs)} ${jobs === 1 ? 'job' : 'jobs'}`)
   return parts.join(' · ')
@@ -498,8 +326,7 @@ export function formatWorkCounts(counts: WorkCounts): string | undefined {
  */
 export function workSummary(snapshot: WorkSnapshot): string | undefined {
   return formatWorkCounts({
-    workflows: snapshot.workflows.length,
-    subagents: looseSubagents(snapshot).length,
+    subagents: snapshot.subagents.length,
     jobs: snapshot.jobs.length,
   })
 }
@@ -510,14 +337,7 @@ export function workSummary(snapshot: WorkSnapshot): string | undefined {
  * Counted across the two capabilities that own real execution, without merging
  * them: the sum answers one question — is anything still running under this
  * agent — which is what a lifecycle decision such as retiring the agent needs,
- * and it needs no correlation between a job and a subagent to be true. Workflow
- * runs are deliberately NOT added: a run's work is its members, and those are
- * already counted as subagents, so adding the run would count it twice.
- *
- * This is also why it counts every subagent rather than only the loose ones
- * {@link workSummary} shows. The question here is a LIFECYCLE one — may this
- * agent be retired — and a workflow member is running work whether or not the
- * presentation lists it under its workflow.
+ * and it needs no correlation between a job and a subagent to be true.
  * @param snapshot - current work projection.
  * @returns the number of active jobs and subagents.
  */
@@ -536,18 +356,7 @@ export function activeWorkCount(snapshot: WorkSnapshot): number {
  */
 export function workItemKey(item: WorkItem): string {
   if (item.source === 'subagent') return `subagent:${item.runId}`
-  if (item.source === 'workflow') return `workflow:${item.id}`
   return `job:${item.id}`
-}
-
-/**
- * Stable selection identity for one workflow member row.
- * @param workflow - the run the member belongs to.
- * @param member - the published member.
- * @returns a run-scoped member key, stable across live updates.
- */
-export function workflowMemberKey(workflow: WorkflowWorkItem, member: WorkflowMemberItem): string {
-  return `member:${workflow.id}:${String(member.seq)}`
 }
 
 /**

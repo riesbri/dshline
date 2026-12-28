@@ -14,7 +14,7 @@
  * @module dshline/connect/actions
  */
 
-import { normalizeApiKey } from '@deepseek-ai/dsh-llm'
+import { normalizeApiKey } from '@deepseek-ai/dsh-credentials'
 import type { ConnectSeams } from './harness.ts'
 import { messageOf } from './catalog.ts'
 import type { ConnectProviderRow, ConnectSignInRow } from './model.ts'
@@ -55,7 +55,7 @@ export async function setApiKey(
   if (retired(signal)) return { kind: 'done', message: `${row.provider}: withdrawn before writing` }
   if (credentials === undefined) return failed('this profile mounts no credential provider')
   // The same judgement every adapter applies before putting a key in a header,
-  // taken from the LLM seam rather than restated: a value no HTTP header can
+  // taken from the credential seam rather than restated: a value no HTTP header can
   // carry must be refused here, where the field is still on screen, instead of
   // surfacing later as an opaque transport failure.
   const checked = normalizeApiKey(raw)

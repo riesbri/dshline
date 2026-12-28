@@ -2,16 +2,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { setPalette } from '@dshline/renderer'
 import { DEFAULT_PALETTE } from '../src/theme.ts'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ShellExecutor, ShellExecRequest, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
 import { ShellOutput } from '../src/shell-output.ts'
 import { parseShellCommand, runShellCommand } from '../src/shell-command.ts'
 import { RetainedCollector } from './shell-output.fixture.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 const ctx = new Context()
 let session: Session
-beforeAll(async () => { await ctx.plugin(SessionStore); session = ctx.sessions.create() })
+beforeAll(async () => { await mountSessions(ctx); session = liveSession(ctx) })
 afterAll(async () => { await ctx.fiber.dispose() })
 let restorePalette: () => void
 beforeEach(() => { restorePalette = setPalette(DEFAULT_PALETTE, 0) })

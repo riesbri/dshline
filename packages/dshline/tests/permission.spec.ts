@@ -9,7 +9,7 @@ import CommandRuntime from '@deepseek-ai/dsh-commands'
 import type { LlmModelReasoningInfo } from '@deepseek-ai/dsh-llm'
 import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
 import type { Config, PermissionCatalog, PermissionSelection } from '@deepseek-ai/dsh-permission-presets'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { createScope } from '@deepseek-ai/dsh-scope'
@@ -21,6 +21,7 @@ import { TuiSlots } from '../src/slots.ts'
 import { pricingFrom } from '../src/usage.ts'
 import type { AttachOutcome } from '../src/sessions/reopen.ts'
 import type { Window } from '../src/window.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /**
  * What the mocked Setup conductor does next: apply one route and acknowledge it,
@@ -115,7 +116,7 @@ async function fixture(options: {
   const selection = options.selection
   if (selection !== undefined) {
     ctx.provide('sessionProjections', {
-      snapshot: () => ({ asOfSeq: 0, values: { permissions: selection } }),
+      getProjections: () => ({ asOfSeq: 0, values: { permissions: selection } }),
       onChanged: () => () => {},
     } as never)
   }
@@ -206,7 +207,7 @@ function frame(frames: readonly string[][]): string {
 /** Mount the actual permission service, command runtime, and projection registry. */
 async function permissionHarness(config: Config): Promise<{ ctx: Context; session: Session }> {
   const ctx = await permissionContext(config)
-  return { ctx, session: ctx.sessions.create(SessionId('permission-probe')) }
+  return { ctx, session: liveSession(ctx, SessionId('permission-probe')) }
 }
 
 /**
@@ -218,7 +219,7 @@ async function permissionHarness(config: Config): Promise<{ ctx: Context; sessio
  */
 async function permissionContext(config?: Config): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(CommandRuntime)
@@ -341,7 +342,7 @@ async function attachedPermissionSession(config?: Config): Promise<{
   ctx.provide('tools', { get: () => undefined })
   ctx.provide('userQuestions', {} as never)
   ctx.provide('llm', {} as never)
-  const session = ctx.sessions.create(SessionId('permission-attachment'))
+  const session = liveSession(ctx, SessionId('permission-attachment'))
   const agent = await attachedAgent(ctx, session)
   const window = permissionWindow(ctx)
   window.attach(session, agent)
@@ -388,7 +389,7 @@ describe('real Harness permission capability', () => {
     expect(ctx.permissionPresets.catalog()).toEqual(PRESET_CATALOG)
     // The projection carries the selection and nothing else — in particular no
     // `options` key, which is what the previous generation folded in here.
-    expect(ctx.sessionProjections.snapshot(session).values.permissions).toEqual({ currentValue: 'normal' })
+    expect(ctx.sessionProjections.getProjections(session).values.permissions).toEqual({ currentValue: 'normal' })
   })
 
   it('changes the selection through the /permission command lifecycle', async () => {
@@ -406,7 +407,7 @@ describe('real Harness permission capability', () => {
     // constructor seed pinned `normal` before any command ran.
     const presets = logged.filter(event => event.type === 'permission/preset')
     expect(presets.at(-1)?.data).toEqual({ preset: 'review' })
-    expect(ctx.sessionProjections.snapshot(session).values.permissions?.currentValue).toBe('review')
+    expect(ctx.sessionProjections.getProjections(session).values.permissions?.currentValue).toBe('review')
     // The mutation moved the selection and left the catalog alone: selecting is
     // not contributing.
     expect(ctx.permissionPresets.catalog()).toEqual(PRESET_CATALOG)
@@ -418,7 +419,7 @@ describe('real Harness permission capability', () => {
     // Harness values rather than fixtures.
     expect(permissionPicker(
       ctx.permissionPresets.catalog(),
-      ctx.sessionProjections.snapshot(session).values.permissions,
+      ctx.sessionProjections.getProjections(session).values.permissions,
     )).toEqual({
       detail: 'current: Normal work',
       currentValue: 'normal',
@@ -435,11 +436,11 @@ describe('real Harness permission capability', () => {
     // off every configured bundle is what actually produces it.
     const { ctx, session } = await permissionHarness(PRESETS)
     setApprovalPolicy(session, 'never')
-    expect(ctx.sessionProjections.snapshot(session).values.permissions).toEqual({ currentValue: 'custom' })
+    expect(ctx.sessionProjections.getProjections(session).values.permissions).toEqual({ currentValue: 'custom' })
     expect(ctx.permissionPresets.catalog().options.map(option => option.value)).not.toContain('custom')
     const picker = permissionPicker(
       ctx.permissionPresets.catalog(),
-      ctx.sessionProjections.snapshot(session).values.permissions,
+      ctx.sessionProjections.getProjections(session).values.permissions,
     )
     // Reported as current, highlighted as nothing, offered as nothing.
     expect(picker?.detail).toBe('current: custom')
@@ -459,7 +460,7 @@ describe('real Harness permission capability', () => {
     const { ctx, session } = await permissionHarness(PRESETS)
     const appended = vi.fn()
     ctx.on('session/event', appended)
-    const cutBefore = ctx.sessionProjections.snapshot(session).asOfSeq
+    const cutBefore = ctx.sessionProjections.getProjections(session).asOfSeq
     const changed = vi.fn()
     ctx.on('permission-presets/catalog-changed', changed)
 
@@ -467,14 +468,14 @@ describe('real Harness permission capability', () => {
     expect(changed).toHaveBeenCalledTimes(1)
     expect(ctx.permissionPresets.catalog().options.map(option => option.value)).toEqual(['review', 'normal', 'auto'])
     expect(appended).not.toHaveBeenCalled()
-    expect(ctx.sessionProjections.snapshot(session).asOfSeq).toBe(cutBefore)
-    expect(ctx.sessionProjections.snapshot(session).values.permissions).toEqual({ currentValue: 'normal' })
+    expect(ctx.sessionProjections.getProjections(session).asOfSeq).toBe(cutBefore)
+    expect(ctx.sessionProjections.getProjections(session).values.permissions).toEqual({ currentValue: 'normal' })
 
     await dispose()
     expect(changed).toHaveBeenCalledTimes(2)
     expect(ctx.permissionPresets.catalog().options.map(option => option.value)).toEqual(['review', 'normal'])
     expect(appended).not.toHaveBeenCalled()
-    expect(ctx.sessionProjections.snapshot(session).asOfSeq).toBe(cutBefore)
+    expect(ctx.sessionProjections.getProjections(session).asOfSeq).toBe(cutBefore)
 
     // Positive control, so the two silent assertions above are a real claim
     // rather than a listener that was never wired: a genuine selection change
@@ -482,7 +483,7 @@ describe('real Harness permission capability', () => {
     ctx.permissionPresets.set(session, 'review')
     expect(appended.mock.calls.map(([, event]) => (event as { type: string }).type))
       .toContain('permission/preset')
-    expect(ctx.sessionProjections.snapshot(session).asOfSeq).toBeGreaterThan(cutBefore)
+    expect(ctx.sessionProjections.getProjections(session).asOfSeq).toBeGreaterThan(cutBefore)
   })
 
   it('leaves a withdrawn option for Harness to refuse rather than applying it', async () => {
@@ -499,27 +500,27 @@ describe('real Harness permission capability', () => {
     const dispose = ctx.permissionPresets.registerAuto(() => {})
     const stale = permissionPicker(
       ctx.permissionPresets.catalog(),
-      ctx.sessionProjections.snapshot(session).values.permissions,
+      ctx.sessionProjections.getProjections(session).values.permissions,
     )
     expect(stale?.choices.map(choice => choice.value)).toContain('auto')
     await dispose()
 
     const appended = vi.fn()
     ctx.on('session/event', appended)
-    const cutBefore = ctx.sessionProjections.snapshot(session).asOfSeq
+    const cutBefore = ctx.sessionProjections.getProjections(session).asOfSeq
     const execution = await ctx.commands.execute(agent, '/permission auto', [], new AbortController().signal)
 
     expect(execution?.result?.kind).toBe('error')
     expect(execution?.result?.text).toContain('auto')
     // The withdrawn id was never applied, and dshline mutated nothing locally.
-    expect(ctx.sessionProjections.snapshot(session).values.permissions).toEqual({ currentValue: 'normal' })
+    expect(ctx.sessionProjections.getProjections(session).values.permissions).toEqual({ currentValue: 'normal' })
     expect(ctx.permissionPresets.current(session)).toBe('normal')
     // The command's own lifecycle is all that reached the log — the refusal was
     // recorded, no permission knob moved. Naming the whole list rather than one
     // absence keeps this from passing on an unwired listener.
     expect(appended.mock.calls.map(([, event]) => (event as { type: string }).type))
       .toEqual(['command/run', 'command/done'])
-    expect(ctx.sessionProjections.snapshot(session).asOfSeq).toBeGreaterThan(cutBefore)
+    expect(ctx.sessionProjections.getProjections(session).asOfSeq).toBeGreaterThan(cutBefore)
   })
 })
 
@@ -554,7 +555,7 @@ describe('the status line’s current permission', () => {
 
     // The authoritative projection and the footer moved together; no restart,
     // reattachment, or local listener was needed.
-    expect(ctx.sessionProjections.snapshot(session).values.permissions?.currentValue).toBe('review')
+    expect(ctx.sessionProjections.getProjections(session).values.permissions?.currentValue).toBe('review')
     expect(segments(window)).toContain('review')
     expect(segments(window)).not.toContain('normal')
   })
@@ -600,7 +601,7 @@ describe('the status line’s current permission', () => {
     ctx.permissionPresets.set(session, 'auto')
     await window.settle()
     expect(segments(window)).toContain('auto')
-    expect(ctx.sessionProjections.snapshot(session).values.permissions?.currentValue).toBe('auto')
+    expect(ctx.sessionProjections.getProjections(session).values.permissions?.currentValue).toBe('auto')
 
     // The durable log the permission was derived from does not move.
     const seqBefore = session.seq
@@ -614,7 +615,7 @@ describe('the status line’s current permission', () => {
     expect(session.snapshotEvents()).toHaveLength(eventsBefore)
     // The next snapshot re-derives the same knobs against current availability,
     // and the footer repaints to exactly that value.
-    expect(ctx.sessionProjections.snapshot(session).values.permissions?.currentValue).toBe('danger-full-access')
+    expect(ctx.sessionProjections.getProjections(session).values.permissions?.currentValue).toBe('danger-full-access')
     expect(segments(window)).toContain('danger-full-access')
     expect(segments(window)).not.toContain('auto')
 
@@ -629,7 +630,7 @@ describe('the status line’s current permission', () => {
 
     expect(session.seq).toBe(seqAtWithdrawal)
     expect(session.snapshotEvents()).toHaveLength(eventsAtWithdrawal)
-    expect(ctx.sessionProjections.snapshot(session).values.permissions?.currentValue).toBe('auto')
+    expect(ctx.sessionProjections.getProjections(session).values.permissions?.currentValue).toBe('auto')
     expect(segments(window)).toContain('auto')
     expect(segments(window)).not.toContain('danger-full-access')
 
@@ -664,8 +665,8 @@ describe('the status line’s current permission', () => {
     ctx.provide('tools', { get: () => undefined })
     ctx.provide('userQuestions', {} as never)
     ctx.provide('llm', {} as never)
-    const first = ctx.sessions.create(SessionId('permission-first'))
-    const second = ctx.sessions.create(SessionId('permission-second'))
+    const first = liveSession(ctx, SessionId('permission-first'))
+    const second = liveSession(ctx, SessionId('permission-second'))
     ctx.permissionPresets.set(second, 'review')
     const window = permissionWindow(ctx)
 

@@ -20,12 +20,13 @@ import type {
   SkillProviderControl,
   SkillProviderObservation,
 } from '@deepseek-ai/dsh-skill'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type Session, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { SkillCatalog } from '../src/skills/catalog.ts'
+import { detachedSession, liveSession, mountSessions } from './sessions.ts'
 
 /** A workspace the providers below key on, so a wrong cwd is visible. */
 const CWD = '/work/project'
@@ -58,7 +59,7 @@ function candidate(name: string, over: Partial<SkillCandidate> = {}): SkillCandi
  *
  * `WorkingDirectory` declares `fs` as an injection and only reaches it from
  * `ensure`/`set`; this spec drives the committed state through the real
- * projection and the real `working-directory/change` event instead, so the
+ * projection and the real `workspace-root/change` event instead, so the
  * filesystem is never consulted and a stub is faithful here.
  */
 class ProbeFileSystem extends Service {
@@ -122,7 +123,7 @@ interface Harness {
  * @param scope - the viewing scope.
  * @returns the catalog and its teardown.
  */
-function install(ctx: Context, scope: object = {}, session = Session.create(SessionId('skill-catalog-test'), undefined, {
+function install(ctx: Context, scope: object = {}, session = detachedSession(SessionId('skill-catalog-test'), {
   version: SESSION_FORMAT_VERSION, id: SessionId('skill-catalog-test'), createdAt: 0, cwd: CWD, isSeeded: false,
 })): Harness {
   let changes = 0
@@ -152,9 +153,9 @@ describe('the committed execution directory', () => {
     // original project, and re-resolves when Harness commits a change. Both
     // halves are real here — the store, the projection registry, and the
     // WorkingDirectory service are the adopted packages, and the change is a
-    // real `working-directory/change` append rather than a synthetic callback.
+    // real `workspace-root/change` append rather than a synthetic callback.
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ProbeFileSystem)
@@ -164,7 +165,7 @@ describe('the committed execution directory', () => {
     await ctx.plugin(SkillRegistry)
     await ctx.plugin(provider.plugin)
 
-    const session = ctx.sessions.create()
+    const session = liveSession(ctx)
     const { catalog, dispose } = install(ctx, {}, session)
     try {
       await settle()
@@ -172,7 +173,7 @@ describe('the committed execution directory', () => {
       // what the provider must be asked about.
       expect(provider.seen).toEqual([CWD])
 
-      session.append('working-directory/change', { cwd: OTHER })
+      session.append('workspace-root/change', { cwd: OTHER })
       await settle()
       // The change is observed through the projection, and the catalog must not
       // keep serving a reading taken in the previous directory.

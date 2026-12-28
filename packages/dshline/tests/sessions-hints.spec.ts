@@ -44,47 +44,48 @@ function context(services: Readonly<Record<string, unknown>>): Context {
 }
 
 describe('Harness session title hints', () => {
-  it('reads a cold row through the header-only cache contract', () => {
-    const cachedSnapshot = vi.fn(() => ({ values: { title: 'Cached title' } }))
-    const hints = sessionTitleHints(context({ sessionProjectionCache: { cachedSnapshot } }))
+  it('reads a cold row from the registry by header, accepting an earlier format', () => {
+    const getProjectionsFromCache = vi.fn(() => ({ values: { title: 'Cached title' } }))
+    const hints = sessionTitleHints(context({ sessionProjections: { getProjectionsFromCache } }))
     expect(hints?.(record('cold'))).toEqual({ title: 'Cached title' })
-    // The header is the WHOLE argument. A second positional argument here would
-    // be a fabricated inherited cut, which this generation no longer accepts.
-    expect(cachedSnapshot).toHaveBeenCalledWith(expect.objectContaining({ id: 'cold' }), ['title'])
+    // The header is the whole identity. Without the option, every session
+    // written before a format change would lose its hint until it was reopened.
+    expect(getProjectionsFromCache).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'cold' }), ['title'], { acceptLowerFormatVersion: true },
+    )
   })
 
   it('serves a cold seeded row from the same read, with no inherited count to guess', () => {
-    const cachedSnapshot = vi.fn(() => ({ values: { title: 'Seeded cached title' } }))
-    const hints = sessionTitleHints(context({ sessionProjectionCache: { cachedSnapshot } }))
+    const getProjectionsFromCache = vi.fn(() => ({ values: { title: 'Seeded cached title' } }))
+    const hints = sessionTitleHints(context({ sessionProjections: { getProjectionsFromCache } }))
     expect(hints?.(record('fork', { isSeeded: true }))).toEqual({ title: 'Seeded cached title' })
-    expect(cachedSnapshot).toHaveBeenCalledWith(expect.objectContaining({ id: 'fork' }), ['title'])
   })
 
   it('uses the attached live projection when a live record is listed', () => {
     const live = { id: 'live' as SessionId } as never
-    const cachedSnapshot = vi.fn(() => ({ values: { title: 'Live hint' } }))
+    const getProjections = vi.fn(() => ({ values: { title: 'Live hint' } }))
     const hints = sessionTitleHints(context({
       sessions: { get: () => live },
-      sessionProjections: { cachedSnapshot },
+      sessionProjections: { getProjections },
     }))
     expect(hints?.(record('live', { live: true }))).toEqual({ title: 'Live hint' })
-    expect(cachedSnapshot).toHaveBeenCalledWith(live, ['title'])
+    expect(getProjections).toHaveBeenCalledWith(live, ['title'])
   })
 
-  it('leaves live rows pending when the live projection is unavailable', () => {
+  it('leaves live rows pending when the live projection has no title', () => {
     const live = { id: 'live' as SessionId } as never
     const hints = sessionTitleHints(context({
       sessions: { get: () => live },
-      sessionProjections: { cachedSnapshot: vi.fn(() => undefined) },
+      sessionProjections: { getProjections: vi.fn(() => ({ values: {} })) },
     }))
     expect(hints?.(record('live', { live: true }))).toBeUndefined()
   })
 
   it('treats cache failures as misses', () => {
-    const cachedSnapshot = vi.fn(() => { throw new Error('cache unavailable') })
-    const hints = sessionTitleHints(context({ sessionProjectionCache: { cachedSnapshot } }))
+    const getProjectionsFromCache = vi.fn(() => { throw new Error('cache unavailable') })
+    const hints = sessionTitleHints(context({ sessionProjections: { getProjectionsFromCache } }))
     expect(hints?.(record('cold'))).toBeUndefined()
-    expect(cachedSnapshot).toHaveBeenCalledTimes(1)
+    expect(getProjectionsFromCache).toHaveBeenCalledTimes(1)
   })
 
   it('does not require optional services', () => {

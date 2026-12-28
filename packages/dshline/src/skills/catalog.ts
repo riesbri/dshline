@@ -118,7 +118,7 @@ export class SkillCatalog {
    */
   install(): () => void {
     const offDirectory = this.spec.ctx.on('session/event', (session, event) => {
-      if (session.id !== this.spec.session.id || event.type !== 'working-directory/change') return
+      if (session.id !== this.spec.session.id || event.type !== 'workspace-root/change') return
       // Last-good is meaningful within one directory, not across projects. An
       // incomplete refresh in the new directory must not advertise the old one.
       this.complete = undefined

@@ -11,7 +11,7 @@ import type { PluginsState } from '../src/plugins/catalog.ts'
  * as `'unknown'`, which is this suite's subject — the catalog's own join, not
  * provider health (see plugins-health.spec.ts for that).
  */
-const NO_HOST = { subagentProviders: undefined }
+const NO_HOST = { hasSubagentProvider: undefined }
 
 const STANDARD_TEXT = `- id: tool-bash
   name: '@deepseek-ai/dsh-tool-bash'

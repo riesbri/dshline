@@ -2,11 +2,11 @@
 import { Context } from '@deepseek-ai/cordis'
 import { AgentModel, modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it, vi } from 'vitest'
 import { attachOptions, type Window } from '../../src/window.ts'
 import { WindowModel } from '../../src/window-model.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 const INITIAL = { provider: 'probe', model: 'initial', reasoningEffort: ReasoningEffortId('high') }
 const NEXT = { provider: 'probe', model: 'next' }
@@ -14,11 +14,11 @@ const NEXT = { provider: 'probe', model: 'next' }
 describe('capability: native model selection', () => {
   it('records the complete choice durably and restores it instead of window defaults', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    await mountSessions(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     try {
       const handle = await ctx.sessionProjections.register(modelSelectionProjectionDefinition)
-      const session = ctx.sessions.create()
+      const session = liveSession(ctx)
       const native = new AgentModel(handle.readerFor(session), session, INITIAL)
       const window = new WindowModel({ provider: 'other', model: 'window-default' })
       const release = window.bind(native)

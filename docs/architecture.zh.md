@@ -41,7 +41,6 @@ native terminal
 | 后台工作 | `ctx.jobs` | 观察通用任务快照与变更。 |
 | 委派工作 | `ctx.subagents` | 观察提供方无关的生命周期与发现。 |
 | 活动 agent 注册表 | `ctx.agents` | 通过已发布的 factory seam 解析进程内活动 Agent，并委派新建/恢复附着；不拥有 AgentLoop 或持久化策略。 |
-| 编排工作 | `ctx.workflowEngine` + 持久 `tool-workflow/*` 记录 | 观察运行身份、阶段与成员；不持有运行句柄。 |
 | 模型 | `ctx.llm` | 读取已注册提供方/模型元数据，以及配置可激活路由的可配置提供方目录。 |
 | 默认模型 | `ctx.agentDefaultModel` | 在可选服务已挂载时读取或保存组合的默认选择；不在 dshline 中持久化第二份副本。 |
 | 用户配置 | `ctx.settings` | 读取脱敏的命名空间描述符；对读取时的修订号执行写入路径操作。 |
@@ -301,23 +300,16 @@ attachment 的中央提交路径在原始 composer 文本上用 `trimStart()` �
 
 ## Work：第一个通用适配器
 
-Harness Work 是遵循这一模型的第一个适配器。它通过 `/work` 与一个可选状态摘要，在独立分区中呈现 `ctx.jobs`、`ctx.subagents` 与 Harness 工作流（workflow）运行。它用 `list()` 读取任务快照，并跟随经过 `jobs.events.subscribe({ owner })` 过滤的变化流；它绝不调用面向模型的消费式 `read()`。运行中任务保留下来的输出，只在该任务的详情阶段打开时通过 `readAt(id, from, caller)` 读取——正是被文档声明不会移动模型游标的那个成员——因此人类检视与模型收集读取的是同一批字节，且互不干扰。它观察 subagent 生命周期边沿，并且只从 Harness 发布的 `listDescendants()` 事实中丰富。它投影的每一条任务都是活动的：已结算的任务会带着它的行一起离开这个浮层，这是产品选择而非 seam 限制，并且本地不缓存任何已结算记录。没有权威关联 id，它不合并两个权威，也不发明提供方未暴露的标签或活动运行。
+Harness Work 是遵循这一模型的第一个适配器。它通过 `/work` 与一个可选状态摘要，在独立分区中呈现 `ctx.jobs` 与 `ctx.subagents`。它用 `list()` 读取任务快照，并跟随经过 `jobs.events.subscribe({ owner })` 过滤的变化流；它绝不调用面向模型的消费式 `read()`。运行中任务保留下来的输出，只在该任务的详情阶段打开时通过 `readAt(id, from, caller)` 读取——正是被文档声明不会移动模型游标的那个成员——因此人类检视与模型收集读取的是同一批字节，且互不干扰。它观察 subagent 生命周期边沿，并且只从 Harness 发布的 `listDescendants()` 事实中丰富。它投影的每一条任务都是活动的：已结算的任务会带着它的行一起离开这个浮层，这是产品选择而非 seam 限制，并且本地不缓存任何已结算记录。没有权威关联 id，它不合并两个权威，也不发明提供方未暴露的标签或活动运行。
 
-三个权威，一个投影层：
+两个权威，一个投影层：
 
 ```
 ctx.jobs                        → Jobs
 ctx.subagents                   → Subagents
-tool-workflow/* + workflow/*    → Workflows
 ```
 
-工作流需要第二条所有权规则，这正是它们成为独立适配器、而不是在任务/subagent 投影内部再加分支的原因。任务读取按调用方作答，subagent 生命周期边沿按委派父级限定作用域，但原始 `workflow/*` 事件携带的是 `{ id, meta }`——一个运行的身份，而从不携带请求它的那个 Session。仅仅订阅那条事件流，会把另一个窗口的编排显示进这一个窗口。
-
-因此所有权来自持久这一侧。`dsh-tool-workflow` 只把 `tool-workflow/run-start` / `agent-start` / `agent-end` / `run-end` 追加进顶层运行的父 Session，别处都不写；在 subagent 内部启动的嵌套运行不记录任何东西。`run-start` 到达了所附会话自己日志的运行可证明属于本窗口，而存活的 `workflow/*` 事件只对那些记录已经证明过的运行被接受——作为丰富信息（描述、当前阶段、最新日志行、终态停止原因），绝不作为第二份成员存储。六个 `workflow/*` 事件中只订阅四个：`workflow/start` 在 `workflowEngine.start()` 内部同步发出，因此每次都会被所有权闸门丢弃；而 `workflow/agent-end` 只会为那些其 `agent-start` 已经携带过相同 meta 的调用发出。重建只依据实时事件流：一个已死进程留下的 `run-start` 并不能证明现在有脚本正在执行，而持久的工作流历史属于 transcript（文本记录）。
-
-这条所有权规则也换来了 Work 所做的唯一那一条关联。`WorkflowAgentInfo` 在 subagent seam 上发布每个成员的 `childId`，因此一个工作流成员与一个 subagent 生命周期期可证明是同一个子级；成员把该子级呈现在它的工作流之下，而不是在扁平的 Subagents 分区里重复一遍，而从成员导航过去到达的是同一套 subagent 呈现。没有其他任何一对记录被联接，并且已结束的成员会释放该联接。
-
-动画规则出自同一套纪律。弧线转子意味着 dshline 持有正在计算的证据——一个 Harness 报告为 `running` 的存活进程内子级 Agent。处于 `running` 的任务是一条注册表记录而不是一次观察，而没有发布进程内子级的提供方并不通过通用 seam 暴露中间活动，因此两者都保持静态。工作流只在它自己的某个成员在动时才动，因为引擎在两次 `agent()` 调用之间不发布属于自己的执行信号。`ctx.workflowEngine` 暴露 `start()`，别无其他可供 UI 触及的东西，所以 Work 观察工作流运行，不对它们提供任何控制。
+动画规则出自同一套纪律：只展示 seam 发布的内容。弧线转子意味着 dshline 持有正在计算的证据——一个 Harness 报告为 `running` 的存活进程内子级 Agent。处于 `running` 的任务是一条注册表记录而不是一次观察，而没有发布进程内子级的提供方并不通过通用 seam 暴露中间活动，因此两者都保持静态。
 
 人工验证的 Codex 提供方是这些通用约定的验收证明，而不是直接的 dshline 集成。通过 `@deepseek-ai/dsh-subagent-claude-code`、`ctx.subagents` 与 `ctx.jobs` 的 Claude Code 是合乎逻辑的下一个目标，但尚未人工验证。两者以及未来提供方的必需路径记录在 [Provider 验收](provider-acceptance.md)。
 
@@ -702,7 +694,7 @@ Harness 的更早一代让 `ctx.jobs.kill()` 自身认领该任务的终端交�
 
 所采用的那一代把这两个权威分开了。注册表拥有取消，而 `dsh-tool-jobs` 拥有一份私有账本，记录它自己的工具已经交付过的任务，因此人类的 kill 不进入任何账本，并让拥有该任务的 agent 的通常完成通知继续到期，理由会并入该任务的终端 `detail`。dshline 现在直接调用那个通用操作——`jobs.kill(id, sessionId, 'cancelled by the user')`——按 id 寻址，因此每一种已注册的任务种类都一次性获得该控制，并且它只出现在详情阶段、置于绑定到该任务自身标识的两次按键确认之后。dshline 不认领任何交付，不抑制任何通知，也绝不进入模型的工具路径。
 
-`ctx.subagents.interrupt(..., { kind: 'user' })` 仍然是这一节的另一半：seam 明确建模人类停止活动可续或外部子级的权威。可续子级中断会保留收件箱与后代；外部中断会结束 activation。两者仍由 Harness 拥有，并且不需要额外确认。工作流运行依旧得不到控制，因为 `ctx.workflowEngine` 只发布了 `start()`。这条规则适用于每一个未来能力，而不仅仅是 Work。同样，Work 呈现生命周期与任务状态，而不是提供方推理、命令、工具活动或 diff，除非 Harness 通过通用约定暴露这些事实；它绝不能刮取提供方输出。它现在划出的唯一例外是进度与输出，因为所采用的那一代把两者都作为通用事实发布：`JobView.progress` 是生产者自己的那一行，输出环则以非消费方式读取。两者都不被解析，也都不从任务的文本中推断。
+`ctx.subagents.interrupt(..., { kind: 'user' })` 仍然是这一节的另一半：seam 明确建模人类停止活动可续或外部子级的权威。可续子级中断会保留收件箱与后代；外部中断会结束 activation。两者仍由 Harness 拥有，并且不需要额外确认。这条规则适用于每一个未来能力，而不仅仅是 Work。同样，Work 呈现生命周期与任务状态，而不是提供方推理、命令、工具活动或 diff，除非 Harness 通过通用约定暴露这些事实；它绝不能刮取提供方输出。它现在划出的唯一例外是进度与输出，因为所采用的那一代把两者都作为通用事实发布：`JobView.progress` 是生产者自己的那一行，输出环则以非消费方式读取。两者都不被解析，也都不从任务的文本中推断。
 
 ## 上游兼容性
 

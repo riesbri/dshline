@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "engines": {
-    "node": ">=24.9.0"
+    "node": "^24.22.3 || >=26.13.1"
   },
   "scripts": {
     "audit": "pnpm audit --audit-level moderate",
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
-    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis": "4.3.0",
     "@deepseek-ai/dsh-agent": "0.4.0-rc.1",
     "@deepseek-ai/dsh-authorization": "0.4.0-rc.1",
     "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",

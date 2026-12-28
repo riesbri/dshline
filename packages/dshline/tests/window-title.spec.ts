@@ -2,12 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import type { Key } from '@dshline/renderer'
 import { createWindow } from '../src/window.ts'
 import { runWindowSessions } from '../src/index.ts'
 import { TuiSlots } from '../src/slots.ts'
 import { pricingFrom } from '../src/usage.ts'
+import { detachedSession } from './sessions.ts'
 
 const terminal = vi.hoisted(() => ({
   setTitle: vi.fn(), close: vi.fn(),
@@ -93,7 +94,7 @@ describe('window terminal title', () => {
   it('keeps launch identity through real /sessions and /new attachment replacements', async () => {
     const { ctx, w, exit } = await fixture('/launch/portfolio')
     const selectedId = SessionId('elsewhere')
-    const selected = Session.create(selectedId, undefined, {
+    const selected = detachedSession(selectedId, {
       version: SESSION_FORMAT_VERSION, id: selectedId, createdAt: 0,
       cwd: '/another/workspace', isSeeded: false,
     })
@@ -107,7 +108,7 @@ describe('window terminal title', () => {
       handles.push(result)
       return result
     }
-    const create = vi.fn(async (options: CreateAgentOptions) => handle(Session.create(options.sessionId!, undefined, {
+    const create = vi.fn(async (options: CreateAgentOptions) => handle(detachedSession(options.sessionId!, {
       version: SESSION_FORMAT_VERSION, id: options.sessionId!, createdAt: 0, isSeeded: false, ...options.meta,
     })))
     const resume = vi.fn(async () => handle(selected))

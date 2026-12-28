@@ -23,7 +23,7 @@ import {
 
 /** A Host mounting a subagent registry with exactly these providers. */
 function host(providers: readonly string[] | undefined): HostCapabilities {
-  return { subagentProviders: providers }
+  return { hasSubagentProvider: providers === undefined ? undefined : name => providers.includes(name) }
 }
 
 /** One leaf row, with sensible defaults. */
@@ -43,23 +43,27 @@ function row(overrides: Partial<CompositionRow> = {}): CompositionRow {
 }
 
 describe('reading the Host capability registries', () => {
-  it('reports the provider names a mounted subagent registry lists', () => {
-    const ctx = { get: (name: string) => (name === 'subagents' ? { list: () => ['spawn', 'fork'] } : undefined) }
-    expect(hostCapabilities(ctx as unknown as Context)).toEqual({ subagentProviders: ['spawn', 'fork'] })
+  it('asks a mounted subagent registry about one provider at a time', () => {
+    const registry = { getProvider: (name: string) => (name === 'spawn' ? { name } : undefined) }
+    const ctx = { get: (name: string) => (name === 'subagents' ? registry : undefined) }
+    const { hasSubagentProvider } = hostCapabilities(ctx as unknown as Context)
+    expect(hasSubagentProvider?.('spawn')).toBe(true)
+    expect(hasSubagentProvider?.('codex')).toBe(false)
   })
 
   it('reports nothing readable when no registry is mounted', () => {
     const ctx = { get: () => undefined }
-    expect(hostCapabilities(ctx as unknown as Context)).toEqual({ subagentProviders: undefined })
+    expect(hostCapabilities(ctx as unknown as Context)).toEqual({ hasSubagentProvider: undefined })
   })
 
   it('treats a registry that throws as unreadable rather than as empty', () => {
-    // An empty list would mark every delegation row in the preset as broken
-    // off one failed read — the loudest possible wrong answer.
+    // Reading a failure as "not there" would mark every delegation row in the
+    // preset as broken off one failed read — the loudest possible wrong answer.
     const ctx = {
-      get: () => ({ list: () => { throw new Error('registry is mid-teardown') } }),
+      get: () => ({ getProvider: () => { throw new Error('registry is mid-teardown') } }),
     }
-    expect(hostCapabilities(ctx as unknown as Context)).toEqual({ subagentProviders: undefined })
+    const capabilities = hostCapabilities(ctx as unknown as Context)
+    expect(rowHealth(row({ configProvider: 'spawn' }), capabilities)).toEqual({ kind: 'unknown' })
   })
 })
 
@@ -98,14 +102,6 @@ describe('what can be proven about one row', () => {
     const first = row({ id: 'delegate-a', configProvider: 'gone' })
     const second = row({ id: 'delegate-b', configProvider: 'gone' })
     expect(rowHealth(first, host([]))).toEqual(rowHealth(second, host([])))
-  })
-
-  it('covers more than one module, which is what makes it a table', () => {
-    // Two entries, both resolving a provider from the same registry: one a
-    // delegation tool, one a workflow backend. If this ever shrinks to a
-    // single entry it has become a special case.
-    expect(Object.keys(CAPABILITY_LINKS).length).toBeGreaterThan(1)
-    expect(new Set(Object.values(CAPABILITY_LINKS))).toEqual(new Set(['subagents']))
   })
 
   it('names no provider anywhere in the link table', () => {

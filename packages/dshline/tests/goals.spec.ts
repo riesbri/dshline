@@ -20,12 +20,12 @@ import type { Agent, SessionStartSource } from '@deepseek-ai/dsh-agent'
 import GoalService, { GoalId } from '@deepseek-ai/dsh-goal'
 import type { GoalActivation, GoalPhase, GoalProjection, GoalView } from '@deepseek-ai/dsh-goal'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import { SessionProjectionObserver } from '../src/projections/observer.ts'
 import { goalInspection, goalReading } from '../src/goals/model.ts'
+import { liveSession, mountSessions } from './sessions.ts'
 
 /**
  * One durable `goal` projection value, as the registry publishes it.
@@ -319,11 +319,11 @@ async function harness(source: SessionStartSource | 'defer' = 'startup'): Promis
   publish: (as: SessionStartSource) => Promise<void>
 }> {
   const ctx = new Context()
-  await ctx.plugin(SessionStore)
+  await mountSessions(ctx)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(GoalService)
-  const session: Session = ctx.sessions.create()
+  const session: Session = liveSession(ctx)
   // The goal service needs the registry's exact live agent and nothing else
   // about one: no loop, no provider, no model.
   const agent = { id: session.id, session, ctx } as unknown as Agent

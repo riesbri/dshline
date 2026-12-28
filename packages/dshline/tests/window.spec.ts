@@ -11,10 +11,11 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId } from '@deepseek-ai/dsh-session'
 import { stripAnsi } from '@dshline/renderer'
 import { createWindowExitRequest, mountAgentPreset, routeWindowKey } from '../src/window.ts'
 import type { AgentPresetRow, AgentPresetsSeam } from '../src/plugins/harness.ts'
+import { detachedSession } from './sessions.ts'
 
 /** One fake roster preset. */
 function preset(id: string, overrides: Partial<AgentPresetRow> = {}): AgentPresetRow {
@@ -100,7 +101,7 @@ function composing(
   agentPresets: AgentPresetsSeam | undefined,
   facts: Facts,
 ): [Context, { readonly session: Session }] {
-  const session = Session.create(SessionId('window-spec'))
+  const session = detachedSession(SessionId('window-spec'))
   const owners = {
     presetForSession: (target: Session) => target === session ? facts.presetId ?? null : null,
     turnBoundaryOf: (target: Session) => target === session
@@ -156,6 +157,25 @@ describe('global window key routing', () => {
 })
 
 describe('mountAgentPreset', () => {
+  it('lets Harness refuse when the profile configures no default, and claims no substitution', async () => {
+    // `defaultId` is optional in the adopted generation. Naming a preset here
+    // would invent the choice; passing none through gives the reader Harness's
+    // own refusal, which says which setting to fix.
+    const refusal = new Error('agent-presets: no default preset is configured')
+    const asked: (string | undefined)[] = []
+    const { seam } = fakeAgentPresets('unused', {
+      resolve: async () => { throw new Error('not found') },
+      mount: async (_agentCtx, id) => { asked.push(id); throw refusal },
+    })
+    Object.defineProperty(seam, 'defaultId', { get: () => undefined })
+    for (const facts of [{ started: false }, { started: true }]) {
+      const report = vi.fn()
+      await expect(mountAgentPreset(...composing(seam, facts), report)).rejects.toBe(refusal)
+      expect(report).not.toHaveBeenCalled()
+    }
+    expect(asked).toEqual([undefined, undefined])
+  })
+
   it('mounts the roster default for a fresh session with nothing recorded yet', async () => {
     const { seam, mounted } = fakeAgentPresets('standard')
     await mountAgentPreset(...composing(seam, {}))
@@ -212,7 +232,7 @@ describe('mountAgentPreset', () => {
     const ctx = {
       get: (name: string) => { calls.push(name); return undefined },
     } as unknown as Context
-    const agent = { session: Session.create(SessionId('window-spec-no-seam')) }
+    const agent = { session: detachedSession(SessionId('window-spec-no-seam')) }
     await expect(mountAgentPreset(ctx, agent)).resolves.toBeUndefined()
     expect(calls).toContain('agentPresets')
   })

@@ -19,8 +19,8 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { ToolResultView, ToolCallView } from '@deepseek-ai/dsh-tools'
 import { describe, expect, it } from 'vitest'
 import { stripAnsi } from '@dshline/renderer'
@@ -53,8 +53,7 @@ const PROBE_TOOL = defineTool({
 describe('capability: tools', () => {
   it('publishes a registered definition through the scoped get the cards call', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountAgentLoopTestDependencies(ctx)
     try {
       const dispose = ctx.tools.register(PROBE_TOOL)
       const agent = {}
@@ -71,8 +70,7 @@ describe('capability: tools', () => {
 
   it('renders a real definition’s presentation views through dshline’s ToolCards', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountAgentLoopTestDependencies(ctx)
     try {
       ctx.tools.register(PROBE_TOOL)
       const agent = {}

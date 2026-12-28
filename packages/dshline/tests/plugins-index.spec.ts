@@ -27,12 +27,13 @@
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
 import type { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { Key } from '@dshline/renderer'
 import type { TuiOverlay } from '../src/slots.ts'
 import { openPlugins } from '../src/plugins/index.ts'
 import type { PluginsAgent } from '../src/plugins/index.ts'
 import type { AgentPresetRow, AgentPresetsSeam, ConfigEditorSeam, PluginsSettings } from '../src/plugins/harness.ts'
+import { detachedSession } from './sessions.ts'
 
 /** A fixed clock; nothing here relies on notice expiry. */
 const NOW = 1_800_000_000_000
@@ -286,7 +287,7 @@ interface FakeProjections {
  */
 function fakeAgent(presetId: string | undefined, blank: boolean): FakeAgent {
   const id = SessionId('plugins-index-spec')
-  const session = Session.create(id)
+  const session = detachedSession(id)
   let started = !blank
   const projections: FakeProjections = {
     presetForSession: target => target === session ? presetId ?? null : null,

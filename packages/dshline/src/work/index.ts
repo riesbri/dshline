@@ -9,7 +9,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, AgentRegistry } from '@deepseek-ai/dsh-agent'
-import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 // The projection registry is read type-only through `ctx.get`, like every other
 // optional Harness domain here: a profile may mount no projections at all, and
@@ -22,15 +22,6 @@ import type {} from '@deepseek-ai/dsh-subagent/client'
 // devDependency: the meter is an optional plugin, and its absence is a missing
 // key rather than a zero.
 import type {} from '@deepseek-ai/dsh-token-meter/client'
-// The workflow seam's Context and Events merges, read type-only: a profile
-// without an engine simply publishes no workflow events, and Work degrades to
-// its jobs and subagents sections.
-import type {} from '@deepseek-ai/dsh-workflow'
-import type {
-  WorkflowAgentInfo,
-  WorkflowResultInfo,
-  WorkflowRunInfo,
-} from '@deepseek-ai/dsh-workflow/types'
 import type {
   SubagentDescendantListEntry,
   SubagentRunEndInfo,
@@ -39,8 +30,6 @@ import type {
 } from '@deepseek-ai/dsh-subagent'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { ChildActivityObserver } from './activity.ts'
-import { HarnessWorkflows } from './workflows.ts'
-import type { WorkflowCapabilities } from './workflows.ts'
 import { observeJobOutput } from './jobs.ts'
 import type { JobOutputObservation } from './jobs.ts'
 import type {
@@ -48,7 +37,6 @@ import type {
   SubagentActiveTiming,
   SubagentRoute,
   SubagentWorkItem,
-  WorkflowWorkItem,
   WorkInterruptResult,
   WorkSnapshot,
 } from './model.ts'
@@ -140,23 +128,17 @@ export interface WorkCapabilities {
   readonly resolveTool?: (name: string, agent: Agent) => ToolDefinition | undefined
   /**
    * Optional session-projection registry, read ONLY for a resolved live child.
-   * `snapshot()` is the cheap watermark-cached cut the seam exists to serve;
+   * `getProjections()` is the cheap watermark-cached cut the seam exists to serve;
    * `tokenMeter.measure()` is O(surface) and belongs to `/context`, never to a
    * Work frame.
    */
-  readonly projections?: Pick<SessionProjectionRegistry, 'snapshot'>
+  readonly projections?: Pick<SessionProjectionRegistry, 'getProjections'>
   /** Ask the scoped parent context for lifecycle starts. */
   readonly onSubagentStart?: (listener: (info: SubagentRunInfo) => void) => () => void
   /** Observe direct-child catalog changes for the attached session. */
   readonly onSubagentCatalogChange?: (listener: () => void) => () => void
   /** Ask the scoped parent context for lifecycle ends. */
   readonly onSubagentEnd?: (listener: (info: SubagentRunEndInfo) => void) => () => void
-  /**
-   * Optional workflow projection. Owned here so consumers keep one snapshot and
-   * one disposal, while the ownership rule that makes it safe stays in its own
-   * module: workflow events name a run, never the session that started it.
-   */
-  readonly workflows?: WorkflowCapabilities
   /** Redraw the live region after a capability projection changes. */
   readonly invalidate: () => void
 }
@@ -185,7 +167,6 @@ export class HarnessWork {
    * a teardown mistake would leak", not as a second owner.
    */
   private readonly jobObservations = new Set<JobOutputObservation>()
-  private readonly workflows: HarnessWorkflows | undefined
   private listingGeneration = 0
   /**
    * The descendant walk in flight, or undefined when none is.
@@ -206,9 +187,6 @@ export class HarnessWork {
 
   constructor(private readonly capabilities: WorkCapabilities) {
     const { jobs, subagents, agent, onSubagentStart, onSubagentEnd } = capabilities
-    this.workflows = capabilities.workflows === undefined
-      ? undefined
-      : new HarnessWorkflows(capabilities.workflows)
     if (jobs !== undefined) {
       // This is the pure observation seam. Completion delivery has model-facing
       // reporting semantics, so the view must not subscribe to it just to redraw.
@@ -225,7 +203,11 @@ export class HarnessWork {
           // `progress` became a row change with Jobs 2.0. It was ignored while
           // Work threw the fact away, and a fact a row can now show is a fact
           // whose silence would leave the row lying about what the Job is doing.
+          //
+          // `detached` is a new row too: it moves a foreground call that Work was
+          // leaving out into the background. See `activeJobViews`.
           case 'registered':
+          case 'detached':
           case 'progress':
           case 'stopping':
           case 'settled':
@@ -305,7 +287,6 @@ export class HarnessWork {
     this.listingGeneration += 1
     this.listingAgain = false
     this.listingAbort?.abort()
-    this.workflows?.dispose()
     // Containment, not ownership. The overlay disposes its Job observer the
     // moment a detail stage closes, so this set is normally empty; it exists so
     // that a teardown ORDERING mistake — a stage still open when the attachment
@@ -327,14 +308,9 @@ export class HarnessWork {
    */
   snapshot(): WorkSnapshot {
     const { jobs, subagents, agent } = this.capabilities
-    const active = [...this.liveSubagents.values()].map(run => this.subagentItem(run))
     return {
       available: jobs !== undefined || subagents !== undefined,
-      // Joined here and nowhere else: the workflow projection owns the records,
-      // the subagent projection owns the epochs, and the `childId` Harness
-      // publishes on a member is the one fact that relates them.
-      workflows: this.workflows?.items(active) ?? [],
-      subagents: active,
+      subagents: [...this.liveSubagents.values()].map(run => this.subagentItem(run)),
       jobs: jobs === undefined ? [] : this.jobItems(jobs, agent),
     }
   }
@@ -342,29 +318,23 @@ export class HarnessWork {
   /**
    * Read the status line's work segment, counting without building a row.
    *
-   * The same three counts `workSummary` takes off a full snapshot, taken from
+   * The same two counts `workSummary` takes off a full snapshot, taken from
    * the same authorities and formatted by the same `formatWorkCounts` — so
    * `/work` and the footer cannot disagree, and the footer gets them without the
    * enrichment only an overlay has columns for. For every live subagent that
    * means no activity fold, no `requestHeader()` route read, no child projection
-   * cut, and no `inheritedEventCount`; for every owned run, no member sort and no
-   * child join; for every job, no row object.
+   * cut, and no `inheritedEventCount`; for every job, no row object.
    *
-   * Live by construction: each call reads the current registry list, the current
-   * lifecycle epochs, and the current durable workflow records, so a permission
-   * change, a job settling, a subagent starting or ending, and a workflow member
-   * moving all show on the very next paint. Nothing is remembered between calls,
-   * which is the point — a count that could go stale would be a second lifecycle
-   * model next to the three authorities it counts.
+   * Live by construction: each call reads the current registry list and the
+   * current lifecycle epochs, so a job settling or a subagent starting or ending
+   * shows on the very next paint. Nothing is remembered between calls, which is
+   * the point — a count that could go stale would be a second lifecycle model
+   * next to the authorities it counts.
    * @returns a whole-segment status label, or undefined when there is no work.
    */
   summary(): string | undefined {
-    const live = new Set<string>()
-    for (const run of this.liveSubagents.values()) live.add(run.id)
-    const workflows = this.workflows?.counts(live) ?? { runs: 0, claimed: 0 }
     return formatWorkCounts({
-      workflows: workflows.runs,
-      subagents: live.size - workflows.claimed,
+      subagents: this.liveSubagents.size,
       jobs: this.activeJobCount(),
     })
   }
@@ -375,17 +345,12 @@ export class HarnessWork {
    * Harness `interrupt()` cancels a continuable child’s current turn while
    * keeping its Activation, inbox, and descendants. For an external child it
    * ends the external activation; settlement remains Harness-owned. A
-   * Job stop is deliberately NOT this method — see {@link stopJob} — and a
-   * workflow run has no authority here at all, because `ctx.workflowEngine`
-   * publishes `start()` alone.
+   * Job stop is deliberately NOT this method — see {@link stopJob}.
    * @param item - the selected subagent row.
    * @returns the outcome as one short user-facing sentence.
    */
-  interruptSubagent(item: SubagentWorkItem | WorkflowWorkItem): WorkInterruptResult {
+  interruptSubagent(item: SubagentWorkItem): WorkInterruptResult {
     const { subagents } = this.capabilities
-    // A workflow run handle reaches only its caller, so there is no authority
-    // here to cancel one from the terminal.
-    if (item.source === 'workflow') return { kind: 'unsupported', message: 'Workflow runs cannot be stopped from Work.' }
     try {
       // One-shot runs have no service-level interrupt operation. Pretending they
       // do would lie about a capability that only their holder owns.
@@ -658,6 +623,12 @@ export class HarnessWork {
    * disposed, precisely so a caller that collected the terminal state can still
    * read it, and `/work` deliberately does not. A Job that settles disappears
    * here, takes its row with it, and takes its open detail stage with it too.
+   *
+   * An ATTACHED job is left out for a different reason: it is not background
+   * work. Harness registers every foreground shell call so that a timeout can
+   * promote it, and `list()` returns it flagged, leaving each roster to hide it
+   * until `detach()`. Without this filter an ordinary command the transcript is
+   * already showing would also be counted as a running job.
    */
   private activeJobViews(jobs: JobRegistry, agent: Agent): ActiveJobView[] {
     let views: JobView[]
@@ -667,7 +638,7 @@ export class HarnessWork {
       return []
     }
     return views.filter((view): view is ActiveJobView => (
-      view.status === 'running' || view.status === 'stopping'
+      view.attached !== true && (view.status === 'running' || view.status === 'stopping')
     ))
   }
 
@@ -691,7 +662,7 @@ export class HarnessWork {
     const { projections } = this.capabilities
     if (child === undefined || projections === undefined) return undefined
     try {
-      return projections.snapshot(child.session, CHILD_PROJECTION_KEYS)
+      return projections.getProjections(child.session, CHILD_PROJECTION_KEYS)
     } catch {
       // A projection value that fails its own wire schema is the registry's
       // problem, not a reason for the live region to stop drawing the row.
@@ -811,57 +782,6 @@ function childTokens(
 }
 
 /**
- * Fold the live `workflow/*` events worth observing into one enrichment callback.
- *
- * The events are subscribed on the plugin context, not the agent's scoped one:
- * the engine emits them unscoped, so a scoped listener would be a guess about
- * routing. Ownership is not solved here at all — the projection drops every run
- * whose durable record is absent from the attached session's own log.
- *
- * Four of the six `workflow/*` events are subscribed, and the two that are not
- * are omitted because they can carry nothing this view could keep:
- *
- * - `workflow/start` is emitted synchronously INSIDE `workflowEngine.start()`,
- *   so it always precedes the `tool-workflow/run-start` record the tool appends
- *   after that call returns. The ownership gate therefore drops it every time,
- *   and buffering unowned runs to catch it is the retention the gate exists to
- *   prevent. Nothing is lost: its only payload is meta, which every later event
- *   of the same run carries, and `workflow/end` always fires.
- * - `workflow/agent-end` is emitted exactly once per STARTED call, so a
- *   preceding `workflow/agent-start` for that same run has already delivered
- *   the identical meta. Members come from the durable records either way.
- * @param ctx - host context the engine emits on.
- * @returns a subscription for the reduced observation stream.
- */
-function workflowObservations(
-  ctx: Context,
-): NonNullable<WorkflowCapabilities['onWorkflowObservation']> {
-  return listener => {
-    const disposers = [
-      ctx.on('workflow/phase', (info: WorkflowRunInfo, title: string) => {
-        listener(String(info.id), info.meta, { kind: 'phase', title })
-      }),
-      ctx.on('workflow/log', (info: WorkflowRunInfo, message: string) => {
-        listener(String(info.id), info.meta, { kind: 'log', message })
-      }),
-      // META only. Members come from the durable records — the same facts
-      // written by the same tool — and having one source removes any question
-      // of which won a race. This subscription exists so a script that only
-      // calls `agent()` still recovers its description before it settles.
-      ctx.on('workflow/agent-start', (info: WorkflowRunInfo, _agent: WorkflowAgentInfo) => {
-        listener(String(info.id), info.meta, { kind: 'meta' })
-      }),
-      ctx.on('workflow/end', (info: WorkflowRunInfo, result: WorkflowResultInfo) => {
-        listener(String(info.id), info.meta, {
-          kind: 'end', stopReason: result.stopReason, agentsStarted: result.agentsStarted,
-        })
-      }),
-    ]
-    return () => { for (const dispose of disposers.splice(0)) dispose() }
-  }
-}
-
-/**
  * Connect the work projection to this runner's optional services and scoped
  * parent lifecycle events.
  * @param ctx - host context holding optional generic services.
@@ -875,23 +795,8 @@ export function createHarnessWork(ctx: Context, agent: Agent, invalidate: () => 
   const agents = ctx.get('agents')
   const tools = ctx.get('tools')
   const projections = ctx.get('sessionProjections')
-  // The durable records live in the session log whether or not this process
-  // mounted an engine, so the record listener is unconditional; only the live
-  // enrichment depends on the optional seam being present.
-  const workflows: WorkflowCapabilities = {
-    session: agent.session,
-    onSessionEvent: listener => ctx.on(
-      'session/event',
-      (session: Session, event: SessionEvent) => { listener(session, event) },
-    ),
-    ...ctx.get('workflowEngine') === undefined
-      ? {}
-      : { onWorkflowObservation: workflowObservations(ctx) },
-    invalidate,
-  }
   return new HarnessWork({
     agent,
-    workflows,
     invalidate,
     ...jobs === undefined ? {} : { jobs },
     ...agents === undefined ? {} : { agents },

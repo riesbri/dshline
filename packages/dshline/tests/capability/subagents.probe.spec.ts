@@ -14,12 +14,13 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { createInboxStub, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import SubagentRuntime, { SubagentRunId, type SubagentProvider, type SubagentResult } from '@deepseek-ai/dsh-subagent'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHarnessWork } from '../../src/work/index.ts'
+import { liveSession, mountSessions } from '../sessions.ts'
 
 const PROBE_PROVIDER_NAME = 'capability-probe'
 
@@ -34,7 +35,7 @@ class ProbeWorkingDirectory extends Service {
 
 /** A non-driving parent, published through the real host registry over a real Session. */
 function probeParent(ctx: Context): Agent {
-  const session = ctx.sessions.create(SessionId('capability-probe-parent'), { meta: { cwd: '/tmp' } })
+  const session = liveSession(ctx, SessionId('capability-probe-parent'), { meta: { cwd: '/tmp' } })
   const inbox = createInboxStub()
   return {
     id: session.id, session, ctx, options: {}, status: 'idle', inbox, model: { current: () => undefined, select: () => {} },
@@ -43,6 +44,7 @@ function probeParent(ctx: Context): Agent {
     steer: message => { inbox.append('next-step', message) },
     inject: message => { inbox.append('next-step', message) },
     cancel: (_cause, options) => { if (!options?.keepInbox) inbox.clear() },
+    wake: () => {},
     whenIdle: () => Promise.resolve(),
     runMaintenance: task => task(new AbortController().signal),
   }
@@ -53,7 +55,7 @@ function createProbeProvider(): { readonly provider: SubagentProvider, settle: (
   let settle: ((result: SubagentResult) => void) | undefined
   const provider: SubagentProvider = {
     name: PROBE_PROVIDER_NAME,
-    capabilities: { agentPreset: false, agentOptions: false, outputSchema: false, depthLimit: false },
+    capabilities: { agentPreset: false, agentOptions: false, depthLimit: false },
     inheritsParentContext: false,
     start: async request => {
       void request
@@ -79,7 +81,7 @@ describe('capability: subagents', () => {
   it('observes provider-neutral lifecycle through ctx.subagents and generic Work', async () => {
     const ctx = new Context()
     try {
-      await ctx.plugin(SessionStore)
+      await mountSessions(ctx)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(ProbeWorkingDirectory)
@@ -95,12 +97,12 @@ describe('capability: subagents', () => {
       const parent = probeParent(ctx)
       scope = createScope(ctx, parent)
       Object.assign(parent, { ctx: scope.ctx })
-      await ctx.agents.register(parent)
+      await registerTestAgent(ctx, parent)
       expect(ctx.agents.get(parent.id)).toBe(parent)
 
       const controller = new AbortController()
       const work = createHarnessWork(ctx, parent, () => {})
-      expect(work.snapshot()).toEqual({ available: true, workflows: [], subagents: [], jobs: [] })
+      expect(work.snapshot()).toEqual({ available: true, subagents: [], jobs: [] })
 
       // rc.5 also emits nested start events on the tree root. Work must
       // neither list nor expose interrupt for somebody else's direct child.

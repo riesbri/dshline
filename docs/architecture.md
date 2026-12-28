@@ -61,7 +61,6 @@ Prefer a standard Harness surface over a concrete package or provider:
 | background work | `ctx.jobs` | Observe generic job snapshots and changes. |
 | delegated work | `ctx.subagents` | Observe provider-neutral lifecycle and discovery. |
 | live agent registry | `ctx.agents` | Resolve live local Agents and delegate fresh/resumed attachment through the published factory seam; do not own AgentLoop or persistence policy. |
-| orchestrated work | `ctx.workflowEngine` + durable `tool-workflow/*` records | Observe run identity, phases, and members; own no run handle. |
 | models | `ctx.llm` | Read registered provider/model metadata, and the configurable-provider directory of routes configuration can activate. |
 | default model | `ctx.agentDefaultModel` | Read or save the composition's default selection when the optional service is mounted; do not persist a second copy in dshline. |
 | user configuration | `ctx.settings` | Read redacted namespace descriptors; write path ops against the revision they were read at. |
@@ -535,9 +534,9 @@ This is an exact-generation workaround, not another compatibility arm. Its remov
 
 ## Work: the first generic adapter
 
-Harness Work is the first adapter following this model. It presents `ctx.jobs`,
-`ctx.subagents`, and Harness workflow runs in separate sections through `/work`
-and an optional status summary. It reads job snapshots with `list()` and follows the filtered
+Harness Work is the first adapter following this model. It presents `ctx.jobs`
+and `ctx.subagents` in separate sections through `/work` and an optional status
+summary. It reads job snapshots with `list()` and follows the filtered
 `jobs.events.subscribe({ owner })` change feed; it never calls the model-facing
 consuming `read()`. A running job's retained output is read only while that
 job's detail stage is open, through `readAt(id, from, caller)`, which is the
@@ -550,53 +549,19 @@ limitation, and no settled record is cached locally. It neither merges two autho
 without an authoritative correlation id nor invents labels or active runs that a
 provider did not expose.
 
-Three authorities, one projection layer:
+Two authorities, one projection layer:
 
 ```
 ctx.jobs                        → Jobs
 ctx.subagents                   → Subagents
-tool-workflow/* + workflow/*    → Workflows
 ```
 
-Workflows needed a second ownership rule, and that is why they are a separate
-adapter rather than more branches inside the jobs/subagents projection. Job
-reads answer per caller and subagent lifecycle edges are scoped to the
-delegating parent, but a raw `workflow/*` event carries `{ id, meta }` — a run's
-identity and never the Session that asked for it. Subscribing to that feed alone
-would show another window's orchestration inside this one.
-
-So ownership comes from the durable side. `dsh-tool-workflow` appends
-`tool-workflow/run-start` / `agent-start` / `agent-end` / `run-end` into the
-parent Session of a top-level run and nowhere else; a nested run started inside
-a subagent records nothing. A run whose `run-start` reached the attached
-session's own log is provably this window's, and live `workflow/*` events are
-accepted only for a run those records already proved — as enrichment (the
-description, the current phase, the newest log line, the terminal stop reason),
-never as a second member store. Four of the six `workflow/*` events are
-subscribed: `workflow/start` is emitted synchronously inside
-`workflowEngine.start()`, so the gate drops it every time, and
-`workflow/agent-end` fires only for a call whose `agent-start` already carried
-the identical meta. Reconstruction is
-live-feed only: a `run-start` left behind by a process that died is not evidence
-that a script is executing now, and durable workflow history belongs to the
-transcript.
-
-That ownership rule also buys the one correlation Work makes. `WorkflowAgentInfo`
-publishes each member's `childId` on the subagent seam, so a workflow member and
-a subagent epoch are provably the same child; the member presents that child
-under its workflow instead of repeating it in the flat Subagents section, and
-navigating from the member reaches the same subagent presentation. No other pair
-of records is joined, and a settled member releases the join.
-
-The animation rule follows from the same discipline. The arc spinner means
+The animation rule follows from the same discipline of showing only what a seam
+publishes. The arc spinner means
 dshline holds evidence of running computation — a live in-process child Agent
 Harness reports as `running`. A Job in `running` is a registry record rather
 than an observation, and a provider that publishes no in-process child exposes
-no intermediate activity through the generic seam, so both stay static. A
-workflow animates only while one of its own members does, because the engine
-publishes no execution signal of its own between `agent()` calls. `ctx.workflowEngine`
-exposes `start()` and nothing else a UI could reach, so Work observes workflow
-runs and offers no control over them.
+no intermediate activity through the generic seam, so both stay static.
 
 The manually validated Codex provider is an acceptance proof for these generic
 contracts, not a direct dshline integration. Claude Code through
@@ -1639,8 +1604,7 @@ delivery, suppresses no notice, and never enters the model's tool path.
 other half of this section: the seam explicitly models human authority to stop a
 live continuable or external child. Continuable interruption preserves the
 inbox and descendants; external interruption ends the activation. Both remain
-Harness-owned and need no additional confirmation. A workflow run still gets no control, because
-`ctx.workflowEngine` publishes `start()` alone. The rule applies to every future
+Harness-owned and need no additional confirmation. The rule applies to every future
 capability, not only Work. Likewise, Work presents lifecycle and job state,
 not provider reasoning, commands, tool activity, or diffs unless Harness
 exposes those facts through a generic contract; it must never scrape provider

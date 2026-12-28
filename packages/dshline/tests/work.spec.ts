@@ -354,7 +354,7 @@ async function settled(): Promise<void> {
 }
 
 /** A no-work projection used by overlay-focused tests. */
-const EMPTY: WorkSnapshot = { available: false, workflows: [], subagents: [], jobs: [] }
+const EMPTY: WorkSnapshot = { available: false, subagents: [], jobs: [] }
 
 /**
  * One direct child row served by the authoritative descendant discovery seam.
@@ -1604,7 +1604,7 @@ describe('the Work live-region overlay', () => {
     snapshot = { ...EMPTY, available: true, subagents: [], jobs: [] }
     const after = overlay.render(80, 24).map(stripAnsi).join('\n')
     expect(after).not.toContain('session  child')
-    expect(after).toContain('No active workflows, jobs, or subagents.')
+    expect(after).toContain('No active jobs or subagents.')
   })
 
   it('sends ctrl-c in the detail stage back to the list, matching the child-panel convention', () => {
